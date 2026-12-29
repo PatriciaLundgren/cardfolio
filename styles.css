@@ -314,25 +314,30 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .pass-gallery + .pass-code { margin-top: 0; }
 .pass:has(.pass-gallery) .pass-code { margin-top: 0; }
 
-/* Poster preview (iOS 27): mirrors Wallet's poster face, 358 x 502 pt.
-   --pt is one Wallet point at the card's current width. Numbers match POSTER in app.js. */
-.pass--poster { container-type: inline-size; aspect-ratio: 358 / 502; display: block; --pt: calc(100cqw / 358); }
-.pass.pass--poster .pass-head { position: absolute; inset: 0 0 auto 0; height: calc(var(--pt) * 56); padding: 0 calc(var(--pt) * 16); }
-.pass--poster .pass-logo { max-height: calc(var(--pt) * 30); max-width: calc(var(--pt) * 126); }
-.pass--poster .pass-logotext { font-size: calc(var(--pt) * 18.6); font-weight: 600; }
-.pass--poster .pass-divider { position: absolute; left: 0; right: 0; top: calc(var(--pt) * 56); }
+/* Poster preview (iOS 27): Apple's Poster Generic layout, measured from Apple's diagram.
+   358 x 495 pt face; --pt is one Wallet point at the card's current width.
+   Text is placed by its cap height (top = cap top - 0.155em at line-height 1). Numbers match POSTER in app.js. */
+.pass--poster { container-type: inline-size; aspect-ratio: 358 / 495; display: block; --pt: calc(100cqw / 358); --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+.pass--poster > * { position: absolute; }
+.pass.pass--poster .poster-logo { position: absolute; display: flex; align-items: center; }
+.poster-mark { max-width: 100%; max-height: 100%; display: block; }
+.poster-header { right: calc(var(--pt) * 17.5); top: calc(var(--pt) * 14.25); text-align: right; line-height: 1; max-width: calc(var(--pt) * 180); }
+.poster-header-label { font-weight: 700; font-size: calc(var(--pt) * 14.5); color: var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.poster-header-value { font-family: var(--mono); font-size: calc(var(--pt) * 14.5); margin-top: calc(var(--pt) * 2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pass.pass--poster .poster-divider { position: absolute; left: 0; right: 0; top: calc(var(--pt) * 56); }
 .pass.pass--poster .poster-gallery { position: absolute; }
-.pass.pass--poster .pass-member {
-  position: absolute; inset: auto 0 0 0; height: calc(var(--pt) * 150); min-height: 0;
-  padding: calc(var(--pt) * 16) calc(var(--pt) * 18);
-  display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: calc(var(--pt) * 12) calc(var(--pt) * 14);
-  background: color-mix(in srgb, var(--fg) 7%, var(--bg));
-  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+.pass--poster .pass-shot { position: absolute; }
+.pass.pass--poster .poster-panel {
+  position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--pt) * 376.5);
+  background: color-mix(in srgb, var(--bg) 86%, #7a7a7a);
 }
-.pass--poster .pass-secondary { display: contents; }
-.pass--poster .pass-primary .pass-value, .pass--poster .pass-secondary .pass-value { font-size: calc(var(--pt) * 17); line-height: 1.2; letter-spacing: 0; font-weight: 500; overflow-wrap: anywhere; }
-.pass--poster .pass-label { font-size: calc(var(--pt) * 11); }
-.pass--poster .member-empty { grid-column: 1 / -1; padding: 0; }
+.poster-row { position: absolute; left: calc(var(--pt) * 17.5); right: calc(var(--pt) * 17.5); top: calc(var(--pt) * 30); display: flex; justify-content: space-between; gap: calc(var(--pt) * 12); line-height: 1; }
+.poster-item { min-width: 0; }
+.poster-item--right { text-align: right; }
+.poster-item-label { font-family: var(--mono); font-size: calc(var(--pt) * 13); color: var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.poster-item-value { font-family: var(--mono); font-size: calc(var(--pt) * 16); margin-top: calc(var(--pt) * 5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.poster-footer { position: absolute; left: calc(var(--pt) * 17.5); right: calc(var(--pt) * 17.5); top: calc(var(--pt) * 91.5); font-family: var(--mono); font-size: calc(var(--pt) * 13); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pass--poster .member-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 0; }
 
 /* Interactive zones in preview editing */
 .pass--edit [data-zone] { position: relative; cursor: pointer; }

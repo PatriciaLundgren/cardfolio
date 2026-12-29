@@ -175,9 +175,10 @@
   // Pass rendering
   // =========================================================
   function renderPass(c, { edit = false, zone = null, pristine = false } = {}) {
+    if (isPoster(c)) return renderPoster(c, { edit, zone, pristine });
     const fg = ink(c);
     const el = h("div", {
-      class: "pass" + (c.layout === "starter" && c.walletStyle === "poster" ? " pass--poster" : "") + (edit ? " pass--edit" : "") + (pristine ? " pass--pristine" : "") + (edit && zone === "bg" ? " is-bg-active" : "") + "",
+      class: "pass" + (edit ? " pass--edit" : "") + (pristine ? " pass--pristine" : "") + (edit && zone === "bg" ? " is-bg-active" : "") + "",
       style: `--bg:${c.bg};--fg:${fg};--label:${Color.mix(fg, c.bg, 0.35)}`,
     });
     const z = (name) => (edit ? { "data-zone": name, class: zone === name ? "is-active" : null } : {});
@@ -218,17 +219,6 @@
         return h("div", { class: "pass-shot " + cls + (src ? " has-img" : "") }, src ? h("img", { src, alt: "" }) : edit ? icon(ICONS.photo) : null);
       };
       const one = c.galleryMode === "one";
-      if (c.walletStyle === "poster") {
-        const { x: gx, y: gy, w: gw, h: gh } = POSTER.img;
-        const box = h("div", { ...z("gallery"), class: "poster-gallery" + (zone === "gallery" && edit ? " is-active" : ""), style: `left:calc(var(--pt) * ${gx});top:calc(var(--pt) * ${gy});width:calc(var(--pt) * ${gw});height:calc(var(--pt) * ${gh})` });
-        posterSlots(c).forEach(([sx, sy, sw, sh], i) => {
-          const s = slot(i, i ? "pass-shot--small" : "pass-shot--big");
-          s.style.cssText = `position:absolute;left:calc(var(--pt) * ${sx - gx});top:calc(var(--pt) * ${sy - gy});width:calc(var(--pt) * ${sw});height:calc(var(--pt) * ${sh});aspect-ratio:auto`;
-          box.append(s);
-        });
-        el.append(box);
-        return el;
-      }
       el.append(h("div", { ...z("gallery"), class: "pass-gallery" + (one ? " pass-gallery--one" : "") + (zone === "gallery" && edit ? " is-active" : "") },
         slot(0, "pass-shot--big"), one ? null : h("div", { class: "pass-shots" }, slot(1, "pass-shot--small"), slot(2, "pass-shot--small"))));
     }
@@ -723,7 +713,7 @@
   const OPTIONAL = [
     { key: "memberName", add: "Add your name", has: () => draft.memberName, clear: () => { draft.memberName = ""; } },
     { key: "number", add: "Add member number", has: () => draft.number, clear: () => { draft.number = ""; draft.numberLabel = "Member number"; } },
-    { key: "extra", add: "Add a third item", has: () => draft.extraValue || draft.extraLabel, clear: () => { draft.extraLabel = ""; draft.extraValue = ""; } },
+    { key: "extra", get add() { return isPoster(draft) ? "Add bottom line" : "Add a third item"; }, has: () => draft.extraValue || draft.extraLabel, clear: () => { draft.extraLabel = ""; draft.extraValue = ""; } },
     { key: "header", add: "Add top right info", has: () => draft.headerValue || draft.headerLabel, clear: () => { draft.headerLabel = ""; draft.headerValue = ""; } },
     { key: "notes", add: "Add notes", has: () => draft.notes, clear: () => { draft.notes = ""; }, detailsOnly: true },
     { key: "expires", add: "Add expiry date", has: () => draft.expires, clear: () => { draft.expires = ""; }, detailsOnly: true },
@@ -860,7 +850,9 @@
       focusPending();
       return tool("Member info",
         ...optionalFields((key, remove) => optionalField(key, remove, paint), { detailsOnly: false }),
-        h("p", { class: "note" }, "Laid out exactly like your Apple Wallet card: the first item large in the middle, the next one below it. Notes and expiry date are under Details.")
+        h("p", { class: "note" }, isPoster(draft)
+          ? "Poster cards have the fields Apple's poster layout shows: one item top right, two items side by side at the bottom, and one line under them. Notes and expiry date are under Details."
+          : "Laid out exactly like your Apple Wallet card: the first item large in the middle, the next one below it. Notes and expiry date are under Details.")
       );
     }
     if (zone === "code") {
@@ -929,6 +921,7 @@
       inp("memberName", draft.layout === "starter" ? "First item" : "Name on card", { placeholder: "Your name" }), inp("nameLabel", "Label", { placeholder: "Name", removeOn: "nameLabel" }));
     if (key === "number") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
       inp("number", draft.layout === "starter" ? "Second item" : "Number", { inputmode: draft.layout === "starter" ? "text" : "numeric", placeholder: "1234 5678" }), inp("numberLabel", "Label", { placeholder: "Member number", removeOn: "numberLabel" }));
+    if (key === "extra" && isPoster(draft)) return h("div", { "data-opt": key }, inp("extraValue", "Bottom line", { placeholder: "Family pass", removeOn: "extraValue" }));
     if (key === "extra") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
       inp("extraValue", "Third item", { placeholder: "Gold" }), inp("extraLabel", "Label", { placeholder: "Level", removeOn: "extraLabel" }));
     if (key === "header") return h("div", { class: "field-pair", "data-opt": key },
@@ -1039,31 +1032,37 @@
     const x = cv.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, cv.width, cv.height);
     return cv;
   }
-  // iOS 27 poster pass. Wallet's pass face is about 358 x 502 pt; it puts the logo top left,
-  // and the fields on a frosted panel along the bottom (two per row). It crops about 6% off
-  // each side of the picture. So the images go in a safe box between the logo and the panel.
-  // The app preview (.pass--poster) uses these same numbers, so both look alike.
-  const POSTER = { W: 358, H: 502, head: 56, panel: 150, img: { x: 30, y: 68, w: 298, h: 276 } };
-  // Where the bottom images sit inside the safe box, in pt
+  // ---------- iOS 27 poster pass ----------
+  // Measured from Apple's Poster Generic diagram (developer.apple.com/documentation/walletpasses/
+  // creating-a-poster-generic-pass), in points on a 358 x 495 pt pass face:
+  //   logo top left (max 126 x 30 pt), one header field top right,
+  //   a panel from 376.5 pt to the bottom with up to two primary fields in a row (left and right),
+  //   and one footer line under them. Fonts: header label bold 14.5 pt, header value mono 14.5 pt,
+  //   primary label mono 13 pt, primary value mono 16 pt, footer mono 13 pt. Text inset 17.5 pt.
+  // Apple allows more fields (four primary, two footer), but doesn't show where they go,
+  // so Cardfolio only offers the ones in the diagram. The preview (.pass--poster) uses these numbers.
+  const POSTER = { W: 358, H: 495, divider: 56, panel: 376.5, img: { x: 22, y: 66, w: 314, h: 298 } };
+  const isPoster = (c) => c.layout === "starter" && c.walletStyle === "poster";
+  // Where the bottom images sit inside the picture, in pt (above the panel, clear of the edges)
   function posterSlots(c) {
     const { x, y, w, h: hh } = POSTER.img;
     if (c.galleryMode === "one") return [[x, y, w, hh, 14]];
     const cw = 160, big = cw * 2 / 3, small = (cw - 6) / 2, sh = small * 2 / 3, left = x + w - cw, top = y + hh - (big + 6 + sh);
     return [[left, top, cw, big, 14], [left, top + big + 6, small, sh, 10], [left + small + 6, top + big + 6, small, sh, 10]];
   }
+  // The picture Wallet shows behind the pass: drawn at the pass face's own shape (358 x 495 pt),
+  // so Wallet has nothing to crop. Card color, the divider, and the images.
   async function posterBackground(c, K = 3) {
-    // The signing service wants 345 x 505 pt; we draw in Wallet's 358 x 502 face and stretch to fit
-    const W = Math.round(345 * K), H = Math.round(505 * K), sx = W / POSTER.W, sy = H / POSTER.H;
+    const W = Math.round(POSTER.W * K), H = Math.round(POSTER.H * K);
     const cv = Img.canvasOf(W, H), x = cv.getContext("2d");
     x.fillStyle = c.bg; x.fillRect(0, 0, W, H);
     x.imageSmoothingQuality = "high";
-    // The hairline under the logo, as in the app
-    x.fillStyle = Color.mix(ink(c), c.bg, 0.86); x.fillRect(0, POSTER.head * sy, W, Math.max(1, K * 0.5));
+    x.fillStyle = Color.mix(ink(c), c.bg, 0.86); x.fillRect(0, POSTER.divider * K, W, Math.max(1, K * 0.5));
     const g = c.gallery || [];
     const slots = posterSlots(c);
     for (let i = 0; i < slots.length; i++) {
       if (!g[i]) continue;
-      const [dx, dy, dw, dh, r] = slots[i].map((v, j) => v * (j % 2 ? sy : sx));
+      const [dx, dy, dw, dh, r] = slots[i].map((v) => v * K);
       const img = await Img.loadURL(g[i]);
       // Fit the whole image inside its box (by width or height, whichever fits), centered
       const s = Math.min(dw / img.naturalWidth, dh / img.naturalHeight);
@@ -1074,8 +1073,8 @@
     }
     return pngB64(cv);
   }
-  // A sharp logo image (logo, name, or both) drawn by us, so Wallet doesn't make its own
-  // low-resolution one. w x h px; for the poster that's 126 x 30 pt at 3x.
+  // The logo image (logo, name, or both), drawn by Cardfolio so it's sharp and its size is known:
+  // Wallet scales it into the 126 x 30 pt logo spot. The preview shows this exact image.
   async function brandMark(c, w, hh) {
     const mode = brandMode(c), fg = ink(c);
     const useLogo = mode !== "name" && c.logo, useText = mode !== "logo" || !c.logo;
@@ -1093,18 +1092,68 @@
       let size = hh * 0.62;
       const font = (px) => `600 ${px}px -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif`;
       x.font = font(size);
-      const text = c.name || "Card";
-      const room = w - cur;
-      const tw = x.measureText(text).width;
-      if (tw > room) { size *= room / tw; x.font = font(size); }
+      const text = c.name || "Card", room = w - cur;
+      let tw = x.measureText(text).width;
+      if (tw > room) { size *= room / tw; x.font = font(size); tw = room; }
       x.fillStyle = fg; x.textBaseline = "middle";
       x.fillText(text, cur, hh / 2);
-      cur += Math.min(tw * (size / (hh * 0.62)), room);
+      cur += tw;
     }
-    // Trim the empty space on the right so Wallet places it snugly
     const out = Img.canvasOf(Math.max(hh, Math.ceil(cur)), hh);
     out.getContext("2d").drawImage(cv, 0, 0);
-    return pngB64(out);
+    return out.toDataURL("image/png");
+  }
+  // Cache the logo image for the preview, so typing stays fast
+  const markCache = new Map();
+  function previewMark(c, img) {
+    const key = [brandMode(c), c.name, ink(c), c.logo ? c.logo.length + c.logo.slice(-40) : ""].join("|");
+    if (markCache.has(key)) { img.src = markCache.get(key); return; }
+    brandMark(c, 378, 90).then((u) => { markCache.set(key, u); img.src = u; });
+  }
+  // The fields exactly as the poster shows them
+  function posterFields(c) {
+    return {
+      header: c.headerValue ? { key: "header", label: c.headerLabel || "", value: c.headerValue } : null,
+      primary: [
+        c.memberName ? { key: "name", label: c.nameLabel || "", value: c.memberName } : null,
+        c.number ? { key: "number", label: c.numberLabel || "", value: c.number } : null,
+      ].filter(Boolean),
+      footer: c.extraValue ? { key: "footer", value: c.extraValue } : null,
+    };
+  }
+  function renderPoster(c, { edit, zone, pristine }) {
+    const fg = ink(c), f = posterFields(c);
+    const el = h("div", {
+      class: "pass pass--poster" + (edit ? " pass--edit" : "") + (pristine ? " pass--pristine" : "") + (edit && zone === "bg" ? " is-bg-active" : ""),
+      style: `--bg:${c.bg};--fg:${fg};--label:${Color.mix(fg, c.bg, 0.35)}`,
+    });
+    const z = (name, cls) => ({ ...(edit ? { "data-zone": name } : {}), class: cls + (edit && zone === name ? " is-active" : "") });
+    const at = (x, y, w, hh) => `left:calc(var(--pt) * ${x});top:calc(var(--pt) * ${y});` + (w ? `width:calc(var(--pt) * ${w});` : "") + (hh ? `height:calc(var(--pt) * ${hh});` : "");
+    // Logo spot: 126 x 30 pt, top left
+    const mark = h("img", { class: "poster-mark", alt: c.name || "Logo" });
+    previewMark(c, mark);
+    el.append(h("div", { ...z("logo", "poster-logo"), style: at(13, 14, 126, 30) }, mark));
+    // Header field, top right
+    if (f.header || (edit && zone === "fields")) el.append(h("div", { class: "poster-header" },
+      h("div", { class: "poster-header-label" }, (f.header?.label || "").toUpperCase()), h("div", { class: "poster-header-value" }, f.header?.value || "")));
+    el.append(h("div", { class: "pass-divider poster-divider", "aria-hidden": "true" }));
+    // Images, exactly where they are in the picture
+    const g = c.gallery || [];
+    if (edit || g.some(Boolean)) {
+      const { x: gx, y: gy, w: gw, h: gh } = POSTER.img;
+      const box = h("div", { ...z("gallery", "poster-gallery"), style: at(gx, gy, gw, gh) });
+      posterSlots(c).forEach(([sx, sy, sw, sh], i) => box.append(h("div", { class: "pass-shot" + (g[i] ? " has-img" : ""), style: at(sx - gx, sy - gy, sw, sh) },
+        g[i] ? h("img", { src: g[i], alt: "" }) : edit ? icon(ICONS.photo) : null)));
+      el.append(box);
+    }
+    // Bottom panel: up to two items in a row, then one line
+    const item = (p, right) => h("div", { class: "poster-item" + (right ? " poster-item--right" : "") },
+      h("div", { class: "poster-item-label" }, p.label), h("div", { class: "poster-item-value" }, p.value));
+    el.append(h("div", { ...z("fields", "poster-panel") },
+      h("div", { class: "poster-row" }, f.primary.map((p, i) => item(p, i === 1))),
+      f.footer ? h("div", { class: "poster-footer" }, f.footer.value) : null,
+      edit && !f.primary.length && !f.footer ? h("div", { class: "member-empty" }, "Tap to add your text") : null));
+    return el;
   }
 
   async function passArgs(c) {
@@ -1136,21 +1185,24 @@
     } else {
       args.icon_color = Color.luminance(c.bg) > 0.9 ? (c.accent || "#1C1C1E") : c.bg; args.icon_text = (c.name || "?").slice(0, 2);
     }
-    if (c.layout === "starter" && c.walletStyle === "poster") {
-      // Poster shows up to 4 primary fields and no secondary ones, so all three items go in primary.
-      // The secondary fields stay for older iPhones, which show the classic store card.
-      const ml = memberLayout(c);
+    if (isPoster(c)) {
+      // Exactly the poster fields in Apple's diagram. Older iPhones get the classic store card,
+      // which keeps the primary/secondary fields set above.
+      const f = posterFields(c);
       args.poster = true;
-      args.primary_fields = [...ml.primary, ...ml.secondary.map((f) => ({ ...f, key: "p-" + f.key }))].slice(0, 4);
+      args.header_fields = f.header ? [f.header] : [];
+      args.primary_fields = f.primary;
+      args.secondary_fields = [...(f.primary[1] ? [{ ...f.primary[1], key: "s-number" }] : []), ...(f.footer ? [{ key: "s-footer", label: "", value: f.footer.value }] : [])];
+      args.footer_fields = f.footer ? [f.footer] : [];
       let bg = await posterBackground(c, 3);
       if (bg.length > 1_800_000) bg = await posterBackground(c, 2); // keep the upload under the relay's limit
       args.background_png_b64 = bg;
       args.suppress_header_darkening = true;
-      // Wallet shows logo text on a poster as "…", so we send our own sharp logo image instead
+      // Our own sharp logo image (logo, name or both) instead of Wallet's logo text
       delete args.logo_text;
       args.generate_logo = false;
-      args.primary_logo_png_b64 = await brandMark(c, 378, 90);
-      args.logo_png_b64 = await brandMark(c, 480, 150); // for older iPhones' classic card
+      args.primary_logo_png_b64 = (await brandMark(c, 378, 90)).split(",")[1];
+      args.logo_png_b64 = (await brandMark(c, 480, 150)).split(",")[1]; // older iPhones' classic card
     }
     return args;
   }
