@@ -373,9 +373,11 @@
     const logo = src && tint !== "original" ? await Img.processLogo(src, { removeBg: false, tint }) : src;
     return {
       name: t.name, template: t.name, numberLabel: t.numberLabel || "Member number",
-      ...(t.layout ? { layout: t.layout, name: t.cardName || t.name, format: "none", nameLabel: t.nameLabel || "", memberName: t.memberName || "", number: t.number || "", extraLabel: t.extraLabel || "", extraValue: t.extraValue || "" } : {}),
+      ...(t.layout ? { layout: t.layout, name: t.cardName || t.name, format: "none",
+        headerLabel: t.headerLabel || "", headerValue: t.headerValue || "",
+        nameLabel: t.nameLabel || "", memberName: t.memberName || "", numberLabel: t.numberLabel ?? "", number: t.number || "", extraLabel: t.extraLabel || "", extraValue: t.extraValue || "" } : {}),
       bg: t.bg || "#1C1C1E", fg: t.fg || "auto", accent: t.accent || null,
-      logo, logoSrc: src, logoRemoveBg: false, logoTint: tint, brandMode: logo ? "logo" : "name", logoFrom: logo ? t.name : null,
+      logo, logoSrc: src, logoRemoveBg: false, logoTint: tint, brandMode: logo ? "logo" : (t.brandMode || "name"), logoFrom: logo ? t.name : null,
       bannerStyle: null, banner: null,
     };
   }
@@ -670,6 +672,10 @@
       passHolder.innerHTML = "";
       const p = renderPass(draft, { edit: true, zone: edState.zone });
       p.addEventListener("click", async (e) => {
+        // Tapping an empty image or logo spot opens Photos right away
+        const up = e.target.closest("[data-upload]")?.dataset.upload;
+        if (up === "logo") { edState.zone = "logo"; paint(); paintTool(); await addLogoImage(paint, paintTool); return; }
+        if (up != null) { edState.zone = "gallery"; await addGalleryImage(+up); paint(); paintTool(); return; }
         const z = e.target.closest("[data-zone]")?.dataset.zone || "bg";
         edState.zone = z;
         paint(); paintTool();
@@ -711,8 +717,8 @@
   // ----- Optional fields: hidden behind "Add …" until you need them -----
   // A field shows when it has a value or you just tapped its Add button.
   const OPTIONAL = [
-    { key: "memberName", add: "Add your name", has: () => draft.memberName, clear: () => { draft.memberName = ""; } },
-    { key: "number", add: "Add member number", has: () => draft.number, clear: () => { draft.number = ""; draft.numberLabel = "Member number"; } },
+    { key: "memberName", get add() { return isPoster(draft) ? "Add first item" : "Add your name"; }, has: () => draft.memberName, clear: () => { draft.memberName = ""; } },
+    { key: "number", get add() { return isPoster(draft) ? "Add second item" : "Add member number"; }, has: () => draft.number, clear: () => { draft.number = ""; draft.numberLabel = "Member number"; } },
     { key: "extra", get add() { return isPoster(draft) ? "Add bottom line" : "Add a third item"; }, has: () => draft.extraValue || draft.extraLabel, clear: () => { draft.extraLabel = ""; draft.extraValue = ""; } },
     { key: "header", add: "Add top right info", has: () => draft.headerValue || draft.headerLabel, clear: () => { draft.headerLabel = ""; draft.headerValue = ""; } },
     { key: "notes", add: "Add notes", has: () => draft.notes, clear: () => { draft.notes = ""; }, detailsOnly: true },
@@ -733,6 +739,19 @@
   function focusPending() {
     const k = edState.focus; if (!k) return; edState.focus = null;
     setTimeout(() => $(`#sheet-editor [data-opt="${k}"] input, #sheet-editor [data-opt="${k}"] textarea`)?.focus(), 60);
+  }
+
+  // Add an image to one of the bottom image spots (0 = large/big, 1 and 2 = small)
+  async function addGalleryImage(i) {
+    const f = await pickImage(); if (!f) return false;
+    draft.gallery = [...(draft.gallery || [])]; while (draft.gallery.length < 3) draft.gallery.push(null);
+    draft.gallery[i] = await fitPhoto(f, i > 0 ? [480, 480] : [1035, 1035]);
+    return true;
+  }
+  // Add a logo image; if only the name was showing, show the logo next to it
+  async function addLogoImage(paint, paintTool) {
+    if (brandMode(draft) === "name") { draft.brandMode = "logo+name"; delete draft.showName; }
+    await logoFile(paint, paintTool);
   }
 
   // A ready-made logo file (e.g. a PNG from the store's site): no cropping needed
@@ -802,7 +821,11 @@
             paint(); paintTool();
           }) }, "Store logos"),
           shot ? h("button", { class: "btn btn--secondary btn--small", type: "button", onclick: () => cropInto("logo") }, shot.logoRect ? "Adjust crop" : "From your screenshot") : null,
-          h("button", { class: "btn btn--secondary btn--small", type: "button", onclick: () => logoFile(paint, paintTool) }, "From Photos")),
+          null),
+        h("div", { class: "tool-row", style: "display:flex;gap:8px;align-items:center" },
+          h("span", { style: "flex:1" }, "Logo image"),
+          h("button", { class: "btn btn--secondary btn--small", type: "button", onclick: () => addLogoImage(paint, paintTool) }, draft.logo ? "Replace" : "Add"),
+          draft.logo ? h("button", { class: "btn btn--danger btn--small", type: "button", onclick: () => { draft.logo = draft.logoSrc = null; paint(); paintTool(); } }, "Remove") : null),
         draft.logoSrc ? [
           h("div", { class: "tool-row" }, h("label", {}, "Remove background"), sw(draft.logoRemoveBg, (v) => { draft.logoRemoveBg = v; reprocessLogo(); paintTool(); }, "Remove background")),
           draft.logoRemoveBg ? h("div", { class: "tool-row", style: "display:block" },
@@ -820,17 +843,13 @@
           h("div", { class: "swatch-label" }, "Store name"),
           h("input", { class: "input-solo", value: draft.name, placeholder: "e.g. Clas Ohlson", oninput: (e) => { draft.name = e.target.value; paint(); } })),
         draft.logo && draft.name.trim() ? h("p", { class: "note" }, `New ${draft.name.trim()} cards will get this logo automatically.`) : null,
-        draft.logo ? h("button", { class: "btn btn--danger btn--small", type: "button", style: "padding:0", onclick: () => { draft.logo = draft.logoSrc = null; paint(); paintTool(); } }, "Remove logo") : null
       );
     }
     if (zone === "gallery") {
       const slotBtn = (i, label) => h("div", { class: "tool-row", style: "display:flex;gap:8px;align-items:center" },
         h("span", { style: "flex:1" }, label),
         h("button", { class: "btn btn--secondary btn--small", type: "button", onclick: async () => {
-          const f = await pickImage(); if (!f) return;
-          draft.gallery = [...(draft.gallery || [])]; while (draft.gallery.length < 3) draft.gallery.push(null);
-          draft.gallery[i] = await fitPhoto(f, i > 0 ? [480, 480] : [1035, 1035]);
-          paint(); paintTool();
+          if (await addGalleryImage(i)) { paint(); paintTool(); }
         } }, (draft.gallery || [])[i] ? "Replace" : "Add"),
         (draft.gallery || [])[i] ? h("button", { class: "btn btn--danger btn--small", type: "button", onclick: () => { draft.gallery[i] = null; paint(); paintTool(); } }, "Remove") : null);
       const one = draft.galleryMode === "one";
@@ -838,13 +857,7 @@
         h("div", { class: "tool-row", style: "display:block" },
           seg([["three", "Three images"], ["one", "One big image"]], one ? "one" : "three", (v) => { draft.galleryMode = v; paint(); paintTool(); }, "Bottom image layout")),
         one ? slotBtn(0, "Big image") : [slotBtn(0, "Large image"), slotBtn(1, "Small image, left"), slotBtn(2, "Small image, right")],
-        h("p", { class: "note" }, one ? "Your image is shown whole, as large as fits in the bottom of the card. " : ""),
-        h("div", { class: "tool-row", style: "display:block" },
-          h("div", { class: "swatch-label" }, "In Apple Wallet"),
-          seg([["classic", "Classic card"], ["poster", "Poster (iOS 27)"]], draft.walletStyle === "poster" ? "poster" : "classic", (v) => { draft.walletStyle = v; paint(); paintTool(); }, "Apple Wallet style")),
-        h("p", { class: "note" }, draft.walletStyle === "poster"
-          ? "Experimental. Your bottom images become the pass's picture, with the three items on top. Older iPhones show the classic card instead, without the images."
-          : "Classic cards have no place for bottom images, so they stay in Cardfolio."));
+        h("p", { class: "note" }, (one ? "Your image is shown whole, as large as fits. " : "") + "Tap an empty spot on the card to add an image. iPhones before iOS 27 show a plain card without the images."));
     }
     if (zone === "fields") {
       focusPending();
@@ -1042,12 +1055,12 @@
   // Apple allows more fields (four primary, two footer), but doesn't show where they go,
   // so Cardfolio only offers the ones in the diagram. The preview (.pass--poster) uses these numbers.
   const POSTER = { W: 358, H: 495, divider: 56, panel: 376.5, img: { x: 22, y: 66, w: 314, h: 298 } };
-  const isPoster = (c) => c.layout === "starter" && c.walletStyle === "poster";
+  const isPoster = (c) => c.layout === "starter"; // this layout is always an iOS 27 poster card
   // Where the bottom images sit inside the picture, in pt (above the panel, clear of the edges)
   function posterSlots(c) {
     const { x, y, w, h: hh } = POSTER.img;
     if (c.galleryMode === "one") return [[x, y, w, hh, 14]];
-    const cw = 160, big = cw * 2 / 3, small = (cw - 6) / 2, sh = small * 2 / 3, left = x + w - cw, top = y + hh - (big + 6 + sh);
+    const cw = 107, big = cw * 2 / 3, small = (cw - 6) / 2, sh = small * 2 / 3, left = x + w - cw, top = y + hh - (big + 6 + sh);
     return [[left, top, cw, big, 14], [left, top + big + 6, small, sh, 10], [left + small + 6, top + big + 6, small, sh, 10]];
   }
   // The picture Wallet shows behind the pass: drawn at the pass face's own shape (358 x 495 pt),
@@ -1132,7 +1145,9 @@
     // Logo spot: 126 x 30 pt, top left
     const mark = h("img", { class: "poster-mark", alt: c.name || "Logo" });
     previewMark(c, mark);
-    el.append(h("div", { ...z("logo", "poster-logo"), style: at(13, 14, 126, 30) }, mark));
+    const logoAdd = edit && brandMode(c) !== "name" && !c.logo
+      ? h("span", { class: "poster-logo-add", "data-upload": "logo", role: "button", "aria-label": "Add logo image" }, icon(ICONS.photo)) : null;
+    el.append(h("div", { ...z("logo", "poster-logo"), style: at(13, 14, 126, 30) }, logoAdd, mark));
     // Header field, top right
     if (f.header || (edit && zone === "fields")) el.append(h("div", { class: "poster-header" },
       h("div", { class: "poster-header-label" }, (f.header?.label || "").toUpperCase()), h("div", { class: "poster-header-value" }, f.header?.value || "")));
@@ -1142,7 +1157,7 @@
     if (edit || g.some(Boolean)) {
       const { x: gx, y: gy, w: gw, h: gh } = POSTER.img;
       const box = h("div", { ...z("gallery", "poster-gallery"), style: at(gx, gy, gw, gh) });
-      posterSlots(c).forEach(([sx, sy, sw, sh], i) => box.append(h("div", { class: "pass-shot" + (g[i] ? " has-img" : ""), style: at(sx - gx, sy - gy, sw, sh) },
+      posterSlots(c).forEach(([sx, sy, sw, sh], i) => box.append(h("div", { class: "pass-shot" + (g[i] ? " has-img" : ""), style: at(sx - gx, sy - gy, sw, sh), ...(edit && !g[i] ? { "data-upload": String(i), role: "button", "aria-label": "Add image" } : {}) },
         g[i] ? h("img", { src: g[i], alt: "" }) : edit ? icon(ICONS.photo) : null)));
       el.append(box);
     }
