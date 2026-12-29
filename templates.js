@@ -7,8 +7,8 @@
 window.TEMPLATES = [
 
   // Without barcode: a blank layout for cards you only show, never scan.
-  // Logo, a banner, three titled items and images at the bottom. Every label and value is editable.
-  // layout: "starter" turns on the divider, banner and bottom images, and leaves out the barcode.
+  // Logo and/or name, three titled items and images at the bottom. Every label and value is editable.
+  // layout: "starter" turns on the divider and bottom images, and leaves out the barcode.
   { group: "Blank layouts", name: "Without barcode", layout: "starter", cardName: "Card name", bg: "#FFFFFF", fg: "#1C1C1E", accent: "#B79DE8", logo: null,
     nameLabel: "Title", memberName: "Content", numberLabel: "Title", number: "Content", extraLabel: "Title", extraValue: "Content" },
 

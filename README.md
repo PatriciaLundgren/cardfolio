@@ -24,15 +24,15 @@ If the relay isn't set up, Add to Apple Wallet falls back to a guide for Wallet'
 
 ## Without barcode
 
-Add a card > Choose a store > **Without barcode** gives you a blank card for things you only show, never scan: logo or card name top left, a hairline, a banner, three items where you set both the label and the text, and images at the bottom. Pick **Three images** (one large, two small, bottom right) or **One big image** that fills the whole bottom, so you can upload exactly what you want there. Tap any part of the card to change it.
+Add a card > Choose a store > **Without barcode** gives you a blank card for things you only show, never scan: logo, card name or both at the top, a hairline, three items where you set both the label and the text, and images at the bottom. Pick **Three images** (one large, two small, bottom right) or **One big image** that fills the whole bottom, so you can upload exactly what you want there. Tap any part of the card to change it.
 
-What carries over to Apple Wallet: colors, logo or card name, the top right item, the three items with their labels, and the banner (Wallet shows it on store cards before iOS 26; iOS 26 and later leave it out). No barcode is added.
+What carries over to Apple Wallet: colors, logo or card name, the top right item, and the three items with their labels. No barcode is added.
 
 What stays in Cardfolio: the bottom images, on the classic card. Apple Wallet store cards have no place for images at the bottom.
 
-**Poster (iOS 27, experimental):** tap the bottom images and set In Apple Wallet to Poster. Cardfolio then draws the banner and bottom images into one picture (345 x 505 pt) that Wallet shows behind the pass, with the three items on top. Wallet decides where the text goes, so it may sit over part of an image; try it and adjust. iPhones before iOS 27 get the classic card instead, without the images.
+**Poster (iOS 27, experimental):** tap the bottom images and set In Apple Wallet to Poster. Cardfolio then draws the bottom images into one picture (345 x 505 pt) that Wallet shows behind the pass, with the three items on top. Wallet decides where the text goes, so it may sit over part of an image; try it and adjust. iPhones before iOS 27 get the classic card instead, without the images.
 
-To make your own blank layout, copy the `Without barcode` entry at the top of `templates.js` and change the colors and sample text. `layout: "starter"` is what turns on the divider, banner and bottom images and leaves out the barcode.
+To make your own blank layout, copy the `Without barcode` entry at the top of `templates.js` and change the colors and sample text. `layout: "starter"` is what turns on the divider and bottom images and leaves out the barcode.
 
 ## Logos
 

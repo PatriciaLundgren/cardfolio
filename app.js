@@ -194,11 +194,7 @@
     );
     el.append(head);
     const starter = c.layout === "starter";
-    if (starter) {
-      el.append(h("div", { class: "pass-divider", "aria-hidden": "true" }));
-      if (c.banner) el.append(h("div", { ...z("banner"), class: "pass-strip" + (zone === "banner" && edit ? " is-active" : ""), style: `background-image:url(${c.banner})` }));
-      else if (edit) el.append(h("div", { ...z("banner"), class: "pass-strip pass-strip--empty" + (zone === "banner" ? " is-active" : "") }, h("div", { class: "strip-empty" }, icon(ICONS.photo), "Tap to add a banner")));
-    }
+    if (starter) el.append(h("div", { class: "pass-divider", "aria-hidden": "true" }));
 
     // Middle: member info, exactly where Apple Wallet puts it
     const ml = memberLayout(c);
@@ -842,15 +838,8 @@
           h("div", { class: "swatch-label" }, "In Apple Wallet"),
           seg([["classic", "Classic card"], ["poster", "Poster (iOS 27)"]], draft.walletStyle === "poster" ? "poster" : "classic", (v) => { draft.walletStyle = v; paintTool(); }, "Apple Wallet style")),
         h("p", { class: "note" }, draft.walletStyle === "poster"
-          ? "Experimental. Your banner and bottom images become the pass's picture, with the three items on top. Older iPhones show the classic card instead, without the images."
+          ? "Experimental. Your bottom images become the pass's picture, with the three items on top. Older iPhones show the classic card instead, without the images."
           : "Classic cards have no place for bottom images, so they stay in Cardfolio."));
-    }
-    if (zone === "banner") {
-      return tool("Banner",
-        h("div", { class: "btn-row" },
-          h("button", { class: "btn btn--secondary btn--small", type: "button", onclick: () => newImage("banner") }, draft.banner ? "Replace banner" : "Add banner"),
-          draft.banner ? h("button", { class: "btn btn--danger btn--small", type: "button", onclick: () => { draft.banner = null; paint(); paintTool(); } }, "Remove") : null),
-        h("p", { class: "note" }, "Pick any image, then drag across the part you want. In Apple Wallet the banner shows on iPhones before iOS 26; newer ones leave it out of store cards."));
     }
     if (zone === "fields") {
       focusPending();
@@ -1036,7 +1025,7 @@
     return cv;
   }
   // iOS 27 poster pass: Wallet shows one full picture behind the pass, 345 x 505 pt.
-  // We draw the card's banner and bottom images into it (at 2x, to keep the upload small).
+  // We draw the card's bottom images into it (at 2x, to keep the upload small).
   async function posterBackground(c) {
     const K = 2, W = 345 * K, H = 505 * K;
     const cv = Img.canvasOf(W, H), x = cv.getContext("2d");
@@ -1052,7 +1041,6 @@
       x.restore();
     };
     const pt = (v) => v * K, g = c.gallery || [];
-    await draw(c.banner, 0, pt(60), W, pt(345 * 123 / 375), 0);
     if (c.galleryMode === "one") {
       await draw(g[0], pt(16), H - pt(16 + 160), W - pt(32), pt(160), pt(14));
     } else {
@@ -1081,7 +1069,6 @@
       serial_number: c.id,
     };
     if (brandMode(c) !== "logo" || !c.logo) args.logo_text = c.name || "";
-    if (c.layout === "starter" && c.banner) args.strip_png_b64 = await pngB64(await fitImage(c.banner, 1125, 369));
     if (c.layout !== "starter" && c.code && c.format !== "none") { args.barcode_message = c.code; args.barcode_format = WALLET_FORMAT[c.format] || "Code128"; }
     if (c.expires) args.expiration_date = new Date(c.expires + "T23:59:59").toISOString();
     if (c.logo) {

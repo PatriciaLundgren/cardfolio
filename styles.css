@@ -295,10 +295,6 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 
 /* Starter layout: hairline under the header, and one large + two small images at the bottom right */
 .pass-divider { height: 1px; flex: none; background: color-mix(in srgb, var(--fg) 14%, transparent); }
-.pass-strip--empty { border-bottom: 0; background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
-.pass-strip--empty .strip-empty { display: flex; gap: 8px; align-items: center; justify-content: center; }
-.strip-empty svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.strip-empty svg circle { fill: currentColor; stroke: none; }
 .pass-gallery { margin: auto var(--s-4) var(--s-4) auto; width: 42%; display: flex; flex-direction: column; gap: 6px; flex: none; position: relative; }
 .pass-shots { display: flex; gap: 6px; }
 .pass-shot {
