@@ -84,6 +84,15 @@
     if (!transparent) c = Img.removeBackground(c, 20);
     return Img.trim(c).toDataURL("image/png");
   }
+  // Crop a photo to fill a w by h slot (centered), kept small so cards stay light
+  async function coverImage(file, [w, h2]) {
+    const src = await Img.fromFile(file, 1200);
+    const s = Math.max(w / src.width, h2 / src.height);
+    const c = Img.canvasOf(w, h2), x = c.getContext("2d");
+    x.imageSmoothingQuality = "high";
+    x.drawImage(src, (w - src.width * s) / 2, (h2 - src.height * s) / 2, src.width * s, src.height * s);
+    return c.toDataURL("image/jpeg", 0.85);
+  }
   const saveCards = () => Store.set("cards", cards).catch(() => toast("Couldn’t save. Storage may be full."));
   const saveSettings = () => Store.set("settings", settings);
 
@@ -93,8 +102,9 @@
     id: uid(), name: "", brandMode: "logo", template: null, bannerStyle: null,
     logo: null, logoSrc: null, logoRemoveBg: true, logoTolerance: 20, logoTint: "original",
     banner: null, bg: "#1C1C1E", fg: "auto", suggested: [],
-    headerLabel: "", headerValue: "", memberName: "",
+    headerLabel: "", headerValue: "", memberName: "", nameLabel: "",
     numberLabel: "Member number", number: "",
+    layout: null, extraLabel: "", extraValue: "", gallery: [],
     code: "", format: "code128", showCode: true,
     notes: "", expires: "",
     created: Date.now(), updated: Date.now(), used: 0,
@@ -106,8 +116,9 @@
   // Labels are uppercase on both, so the preview matches Wallet exactly.
   function memberLayout(c) {
     const items = [];
-    if (c.memberName) items.push({ key: "name", label: "", value: c.memberName });
+    if (c.memberName) items.push({ key: "name", label: (c.nameLabel || "").toUpperCase(), value: c.memberName });
     if (c.number) items.push({ key: "number", label: (c.numberLabel || "Member number").toUpperCase(), value: c.number });
+    if (c.extraValue) items.push({ key: "extra", label: (c.extraLabel || "").toUpperCase(), value: c.extraValue });
     return { primary: items.slice(0, 1), secondary: items.slice(1) };
   }
   // What's printed under the barcode: its own content (default), the member number, or nothing
@@ -182,6 +193,8 @@
         : null
     );
     el.append(head);
+    const starter = c.layout === "starter";
+    if (starter) el.append(h("div", { class: "pass-divider", "aria-hidden": "true" }));
 
     // Middle: member info, exactly where Apple Wallet puts it
     const ml = memberLayout(c);
@@ -191,6 +204,17 @@
         ml.primary.map((f) => field(f, "pass-primary")),
         ml.secondary.length ? h("div", { class: "pass-secondary" }, ml.secondary.map((f) => field(f, "pass-field"))) : null,
         !ml.primary.length ? h("div", { class: "member-empty" }, "Tap to add your name or member number") : null));
+    }
+
+    // Starter layout: one large image and two small ones at the bottom right.
+    // Wallet's store cards have no slot for these, so they stay in Cardfolio (see README).
+    if (starter && (edit || (c.gallery || []).some(Boolean))) {
+      const slot = (i, cls) => {
+        const src = (c.gallery || [])[i];
+        return h("div", { class: "pass-shot " + cls }, src ? h("img", { src, alt: "" }) : edit ? icon(ICONS.photo) : null);
+      };
+      el.append(h("div", { ...z("gallery"), class: "pass-gallery" + (zone === "gallery" && edit ? " is-active" : "") },
+        slot(0, "pass-shot--big"), h("div", { class: "pass-shots" }, slot(1, "pass-shot--small"), slot(2, "pass-shot--small"))));
     }
 
     const codeWrap = h("div", { ...z("code"), class: "pass-code" + (zone === "code" && edit ? " is-active" : "") });
@@ -342,6 +366,7 @@
     const logo = src && tint !== "original" ? await Img.processLogo(src, { removeBg: false, tint }) : src;
     return {
       name: t.name, template: t.name, numberLabel: t.numberLabel || "Member number",
+      ...(t.layout ? { layout: t.layout, nameLabel: t.nameLabel || "", memberName: t.memberName || "", number: t.number || "", extraLabel: t.extraLabel || "", extraValue: t.extraValue || "" } : {}),
       bg: t.bg || "#1C1C1E", fg: t.fg || "auto", accent: t.accent || null,
       logo, logoSrc: src, logoRemoveBg: false, logoTint: tint, brandMode: logo ? "logo" : "name", logoFrom: logo ? t.name : null,
       bannerStyle: null, banner: null,
@@ -681,6 +706,7 @@
   const OPTIONAL = [
     { key: "memberName", add: "Add your name", has: () => draft.memberName, clear: () => { draft.memberName = ""; } },
     { key: "number", add: "Add member number", has: () => draft.number, clear: () => { draft.number = ""; draft.numberLabel = "Member number"; } },
+    { key: "extra", add: "Add a third item", has: () => draft.extraValue || draft.extraLabel, clear: () => { draft.extraLabel = ""; draft.extraValue = ""; } },
     { key: "header", add: "Add top right info", has: () => draft.headerValue || draft.headerLabel, clear: () => { draft.headerLabel = ""; draft.headerValue = ""; } },
     { key: "notes", add: "Add notes", has: () => draft.notes, clear: () => { draft.notes = ""; }, detailsOnly: true },
     { key: "expires", add: "Add expiry date", has: () => draft.expires, clear: () => { draft.expires = ""; }, detailsOnly: true },
@@ -790,6 +816,19 @@
         draft.logo ? h("button", { class: "btn btn--danger btn--small", type: "button", style: "padding:0", onclick: () => { draft.logo = draft.logoSrc = null; paint(); paintTool(); } }, "Remove logo") : null
       );
     }
+    if (zone === "gallery") {
+      const slotBtn = (i, label) => h("div", { class: "tool-row", style: "display:flex;gap:8px;align-items:center" },
+        h("span", { style: "flex:1" }, label),
+        h("button", { class: "btn btn--secondary btn--small", type: "button", onclick: async () => {
+          const f = await pickImage(); if (!f) return;
+          draft.gallery = [...(draft.gallery || [])]; while (draft.gallery.length < 3) draft.gallery.push(null);
+          draft.gallery[i] = await coverImage(f, i === 0 ? [480, 320] : [240, 160]);
+          paint(); paintTool();
+        } }, (draft.gallery || [])[i] ? "Replace" : "Add"),
+        (draft.gallery || [])[i] ? h("button", { class: "btn btn--danger btn--small", type: "button", onclick: () => { draft.gallery[i] = null; paint(); paintTool(); } }, "Remove") : null);
+      return tool("Images", slotBtn(0, "Large image"), slotBtn(1, "Small image, left"), slotBtn(2, "Small image, right"),
+        h("p", { class: "note" }, "These show in Cardfolio. Apple Wallet store cards have no place for extra images, so they are left out of the Wallet pass."));
+    }
     if (zone === "fields") {
       focusPending();
       return tool("Member info",
@@ -862,6 +901,8 @@
     if (key === "memberName") return h("div", { "data-opt": key }, inp("memberName", "Name on card", { placeholder: "Your name", removeOn: "memberName" }));
     if (key === "number") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
       inp("number", "Number", { inputmode: "numeric", placeholder: "1234 5678" }), inp("numberLabel", "Label", { placeholder: "Member number", removeOn: "numberLabel" }));
+    if (key === "extra") return h("div", { class: "field-pair", "data-opt": key },
+      inp("extraLabel", "Third label", { placeholder: "Level" }), inp("extraValue", "Value", { placeholder: "Gold", removeOn: "extraValue" }));
     if (key === "header") return h("div", { class: "field-pair", "data-opt": key },
       inp("headerLabel", "Top right label", { placeholder: "Level" }), inp("headerValue", "Value", { placeholder: "Gold", removeOn: "headerValue" }));
     if (key === "notes") return h("label", { class: "field", "data-opt": key },
@@ -997,7 +1038,7 @@
       x.drawImage(l, (S - l.width) / 2, (S - l.height) / 2);
       args.icon_png_b64 = await pngB64(ic);
     } else {
-      args.icon_color = c.bg; args.icon_text = (c.name || "?").slice(0, 2);
+      args.icon_color = Color.luminance(c.bg) > 0.9 ? (c.accent || "#1C1C1E") : c.bg; args.icon_text = (c.name || "?").slice(0, 2);
     }
     return args;
   }
@@ -1061,7 +1102,7 @@
   // rebuilt on the other phone, so the link stays short.
   async function cardLink(c) {
     const keep = ["name", "brandMode", "template", "accent", "bg", "fg", "logoTint", "logoFrom", "headerLabel", "headerValue",
-      "memberName", "numberLabel", "number", "code", "format", "showCode", "altText", "notes", "expires", "textAlign"];
+      "memberName", "nameLabel", "layout", "extraLabel", "extraValue", "numberLabel", "number", "code", "format", "showCode", "altText", "notes", "expires", "textAlign"];
     const p = {}; keep.forEach((k) => { if (c[k] != null && c[k] !== "") p[k] = c[k]; });
     if (!c.logoFrom && c.logo) p.logo = await shrink(c.logo, 360, 120, "image/png");
     const packed = b64url(await gzip(new TextEncoder().encode(JSON.stringify(p))));

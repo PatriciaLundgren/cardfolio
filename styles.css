@@ -293,6 +293,23 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .code-box--add .code-empty { color: var(--label); padding: 0; text-align: center; }
 .code-empty { font: var(--t-caption); color: #6b6b74; padding: 14px 18px; }
 
+/* Starter layout: hairline under the header, and one large + two small images at the bottom right */
+.pass-divider { height: 1px; flex: none; background: color-mix(in srgb, var(--fg) 14%, transparent); }
+.pass-gallery { margin: auto var(--s-4) 0 auto; width: 38%; display: flex; flex-direction: column; gap: 6px; flex: none; position: relative; }
+.pass-shots { display: flex; gap: 6px; }
+.pass-shot {
+  display: grid; place-items: center; overflow: hidden; border-radius: 10px;
+  background: color-mix(in srgb, var(--fg) 8%, var(--bg)); color: color-mix(in srgb, var(--fg) 45%, var(--bg));
+}
+.pass-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pass-shot svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.pass-shot svg circle { fill: currentColor; stroke: none; }
+.pass-shot--big { aspect-ratio: 3 / 2; border-radius: 14px; }
+.pass-shot--small { flex: 1; aspect-ratio: 3 / 2; }
+.pass-shot--small svg { width: 14px; height: 14px; }
+.pass-gallery + .pass-code { margin-top: 0; }
+.pass:has(.pass-gallery) .pass-code { margin-top: 0; }
+
 /* Interactive zones in preview editing */
 .pass--edit [data-zone] { position: relative; cursor: pointer; }
 .pass--edit [data-zone]::after {

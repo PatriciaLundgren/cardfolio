@@ -22,6 +22,16 @@ Limits: about 30 passes a day, while the service is free in beta. The card's tex
 
 If the relay isn't set up, Add to Apple Wallet falls back to a guide for Wallet's own Create a Pass (iOS 27).
 
+## Starter layout
+
+Add a card > Choose a store > **Starter layout** gives you a blank card in this layout: logo top left, a hairline, three titled items (name, member number and a third one), then one large and two small images at the bottom right and the barcode. Tap any part of the card to fill it in. Colors, logo and fields all work like any other card.
+
+What carries over to Apple Wallet: colors, logo (or store name), the top right item, the three titled items, the barcode and the notes on the back. Wallet's store card layout is fixed (logo, header, one large item, a row of smaller ones, barcode), which is why the starter is built on it, so your pass looks like the preview.
+
+What stays in Cardfolio: the three images at the bottom right. Wallet store cards have no slot for extra images, and the strip image they do have isn't shown on iOS 26 and later. The Create a Pass route on iOS 27 starts from a picture of the card, so it may be a way to get the images in there; that isn't tested yet.
+
+To make your own starter, copy the `Starter layout` entry at the top of `templates.js` and change the colors and sample text. `layout: "starter"` is what turns on the divider and the image slots.
+
 ## Logos
 
 The files in `logos/` are example logos used only to recognise and style cards in this personal, non-commercial hobby app. All logos and brand names are trademarks of their respective owners. No rights to them are claimed, and the project is not affiliated with or endorsed by any of these companies.
