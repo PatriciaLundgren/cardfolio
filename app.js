@@ -84,14 +84,18 @@
     if (!transparent) c = Img.removeBackground(c, 20);
     return Img.trim(c).toDataURL("image/png");
   }
-  // Crop a photo to fill a w by h slot (centered), kept small so cards stay light
-  async function coverImage(file, [w, h2]) {
-    const src = await Img.fromFile(file, 1200);
-    const s = Math.max(w / src.width, h2 / src.height);
-    const c = Img.canvasOf(w, h2), x = c.getContext("2d");
+  // Shrink a photo to fit within w by h, whole and uncropped, so cards stay light.
+  // Images with see-through parts stay PNG; photos become JPEG.
+  async function fitPhoto(file, [w, h2]) {
+    const src = await Img.fromFile(file, 2000);
+    const s = Math.min(1, w / src.width, h2 / src.height);
+    const c = Img.canvasOf(src.width * s, src.height * s), x = c.getContext("2d");
     x.imageSmoothingQuality = "high";
-    x.drawImage(src, (w - src.width * s) / 2, (h2 - src.height * s) / 2, src.width * s, src.height * s);
-    return c.toDataURL("image/jpeg", 0.85);
+    x.drawImage(src, 0, 0, c.width, c.height);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    let alpha = false;
+    for (let i = 3; i < d.length; i += 40) if (d[i] < 250) { alpha = true; break; }
+    return alpha ? c.toDataURL("image/png") : c.toDataURL("image/jpeg", 0.85);
   }
   const saveCards = () => Store.set("cards", cards).catch(() => toast("Couldn’t save. Storage may be full."));
   const saveSettings = () => Store.set("settings", settings);
@@ -211,7 +215,7 @@
     if (starter && (edit || (c.gallery || []).some(Boolean))) {
       const slot = (i, cls) => {
         const src = (c.gallery || [])[i];
-        return h("div", { class: "pass-shot " + cls }, src ? h("img", { src, alt: "" }) : edit ? icon(ICONS.photo) : null);
+        return h("div", { class: "pass-shot " + cls + (src ? " has-img" : "") }, src ? h("img", { src, alt: "" }) : edit ? icon(ICONS.photo) : null);
       };
       const one = c.galleryMode === "one";
       el.append(h("div", { ...z("gallery"), class: "pass-gallery" + (one ? " pass-gallery--one" : "") + (zone === "gallery" && edit ? " is-active" : "") },
@@ -824,7 +828,7 @@
         h("button", { class: "btn btn--secondary btn--small", type: "button", onclick: async () => {
           const f = await pickImage(); if (!f) return;
           draft.gallery = [...(draft.gallery || [])]; while (draft.gallery.length < 3) draft.gallery.push(null);
-          draft.gallery[i] = await coverImage(f, i > 0 ? [240, 160] : draft.galleryMode === "one" ? [1035, 450] : [480, 320]);
+          draft.gallery[i] = await fitPhoto(f, i > 0 ? [480, 480] : [1035, 1035]);
           paint(); paintTool();
         } }, (draft.gallery || [])[i] ? "Replace" : "Add"),
         (draft.gallery || [])[i] ? h("button", { class: "btn btn--danger btn--small", type: "button", onclick: () => { draft.gallery[i] = null; paint(); paintTool(); } }, "Remove") : null);
@@ -833,7 +837,7 @@
         h("div", { class: "tool-row", style: "display:block" },
           seg([["three", "Three images"], ["one", "One big image"]], one ? "one" : "three", (v) => { draft.galleryMode = v; paint(); paintTool(); }, "Bottom image layout")),
         one ? slotBtn(0, "Big image") : [slotBtn(0, "Large image"), slotBtn(1, "Small image, left"), slotBtn(2, "Small image, right")],
-        h("p", { class: "note" }, one ? "Make your image exactly how you want it, it fills the whole bottom of the card. " : ""),
+        h("p", { class: "note" }, one ? "Your image is shown whole, as large as fits in the bottom of the card. " : ""),
         h("div", { class: "tool-row", style: "display:block" },
           h("div", { class: "swatch-label" }, "In Apple Wallet"),
           seg([["classic", "Classic card"], ["poster", "Poster (iOS 27)"]], draft.walletStyle === "poster" ? "poster" : "classic", (v) => { draft.walletStyle = v; paintTool(); }, "Apple Wallet style")),
@@ -1034,10 +1038,11 @@
     const draw = async (url, dx, dy, dw, dh, r) => {
       if (!url) return;
       const img = await Img.loadURL(url);
-      const s = Math.max(dw / img.naturalWidth, dh / img.naturalHeight);
-      const sw = dw / s, sh = dh / s;
-      x.save(); x.beginPath(); x.roundRect(dx, dy, dw, dh, r); x.clip();
-      x.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, dx, dy, dw, dh);
+      // Fit the whole image inside the box (by width or height, whichever fits), centered
+      const s = Math.min(dw / img.naturalWidth, dh / img.naturalHeight);
+      const iw = img.naturalWidth * s, ih = img.naturalHeight * s, ix = dx + (dw - iw) / 2, iy = dy + (dh - ih) / 2;
+      x.save(); x.beginPath(); x.roundRect(ix, iy, iw, ih, r); x.clip();
+      x.drawImage(img, ix, iy, iw, ih);
       x.restore();
     };
     const pt = (v) => v * K, g = c.gallery || [];
