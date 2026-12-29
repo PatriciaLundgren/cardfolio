@@ -104,7 +104,7 @@
     banner: null, bg: "#1C1C1E", fg: "auto", suggested: [],
     headerLabel: "", headerValue: "", memberName: "", nameLabel: "",
     numberLabel: "Member number", number: "",
-    layout: null, extraLabel: "", extraValue: "", gallery: [],
+    layout: null, extraLabel: "", extraValue: "", gallery: [], galleryMode: "three",
     code: "", format: "code128", showCode: true,
     notes: "", expires: "",
     created: Date.now(), updated: Date.now(), used: 0,
@@ -194,7 +194,11 @@
     );
     el.append(head);
     const starter = c.layout === "starter";
-    if (starter) el.append(h("div", { class: "pass-divider", "aria-hidden": "true" }));
+    if (starter) {
+      el.append(h("div", { class: "pass-divider", "aria-hidden": "true" }));
+      if (c.banner) el.append(h("div", { ...z("banner"), class: "pass-strip" + (zone === "banner" && edit ? " is-active" : ""), style: `background-image:url(${c.banner})` }));
+      else if (edit) el.append(h("div", { ...z("banner"), class: "pass-strip pass-strip--empty" + (zone === "banner" ? " is-active" : "") }, h("div", { class: "strip-empty" }, icon(ICONS.photo), "Tap to add a banner")));
+    }
 
     // Middle: member info, exactly where Apple Wallet puts it
     const ml = memberLayout(c);
@@ -206,16 +210,18 @@
         !ml.primary.length ? h("div", { class: "member-empty" }, "Tap to add your name or member number") : null));
     }
 
-    // Starter layout: one large image and two small ones at the bottom right.
+    // Starter layout: one large image and two small ones at the bottom right, or one big image across the bottom.
     // Wallet's store cards have no slot for these, so they stay in Cardfolio (see README).
     if (starter && (edit || (c.gallery || []).some(Boolean))) {
       const slot = (i, cls) => {
         const src = (c.gallery || [])[i];
         return h("div", { class: "pass-shot " + cls }, src ? h("img", { src, alt: "" }) : edit ? icon(ICONS.photo) : null);
       };
-      el.append(h("div", { ...z("gallery"), class: "pass-gallery" + (zone === "gallery" && edit ? " is-active" : "") },
-        slot(0, "pass-shot--big"), h("div", { class: "pass-shots" }, slot(1, "pass-shot--small"), slot(2, "pass-shot--small"))));
+      const one = c.galleryMode === "one";
+      el.append(h("div", { ...z("gallery"), class: "pass-gallery" + (one ? " pass-gallery--one" : "") + (zone === "gallery" && edit ? " is-active" : "") },
+        slot(0, "pass-shot--big"), one ? null : h("div", { class: "pass-shots" }, slot(1, "pass-shot--small"), slot(2, "pass-shot--small"))));
     }
+    if (starter) return el; // this layout has no barcode
 
     const codeWrap = h("div", { ...z("code"), class: "pass-code" + (zone === "code" && edit ? " is-active" : "") });
     const svg = c.code && c.format !== "none" ? Barcode.svg(c.format, c.code) : null;
@@ -366,7 +372,7 @@
     const logo = src && tint !== "original" ? await Img.processLogo(src, { removeBg: false, tint }) : src;
     return {
       name: t.name, template: t.name, numberLabel: t.numberLabel || "Member number",
-      ...(t.layout ? { layout: t.layout, nameLabel: t.nameLabel || "", memberName: t.memberName || "", number: t.number || "", extraLabel: t.extraLabel || "", extraValue: t.extraValue || "" } : {}),
+      ...(t.layout ? { layout: t.layout, name: t.cardName || t.name, format: "none", nameLabel: t.nameLabel || "", memberName: t.memberName || "", number: t.number || "", extraLabel: t.extraLabel || "", extraValue: t.extraValue || "" } : {}),
       bg: t.bg || "#1C1C1E", fg: t.fg || "auto", accent: t.accent || null,
       logo, logoSrc: src, logoRemoveBg: false, logoTint: tint, brandMode: logo ? "logo" : "name", logoFrom: logo ? t.name : null,
       bannerStyle: null, banner: null,
@@ -822,12 +828,24 @@
         h("button", { class: "btn btn--secondary btn--small", type: "button", onclick: async () => {
           const f = await pickImage(); if (!f) return;
           draft.gallery = [...(draft.gallery || [])]; while (draft.gallery.length < 3) draft.gallery.push(null);
-          draft.gallery[i] = await coverImage(f, i === 0 ? [480, 320] : [240, 160]);
+          draft.gallery[i] = await coverImage(f, i > 0 ? [240, 160] : draft.galleryMode === "one" ? [1035, 450] : [480, 320]);
           paint(); paintTool();
         } }, (draft.gallery || [])[i] ? "Replace" : "Add"),
         (draft.gallery || [])[i] ? h("button", { class: "btn btn--danger btn--small", type: "button", onclick: () => { draft.gallery[i] = null; paint(); paintTool(); } }, "Remove") : null);
-      return tool("Images", slotBtn(0, "Large image"), slotBtn(1, "Small image, left"), slotBtn(2, "Small image, right"),
-        h("p", { class: "note" }, "These show in Cardfolio. Apple Wallet store cards have no place for extra images, so they are left out of the Wallet pass."));
+      const one = draft.galleryMode === "one";
+      return tool("Bottom images",
+        h("div", { class: "tool-row", style: "display:block" },
+          seg([["three", "Three images"], ["one", "One big image"]], one ? "one" : "three", (v) => { draft.galleryMode = v; paint(); paintTool(); }, "Bottom image layout")),
+        one ? slotBtn(0, "Big image") : [slotBtn(0, "Large image"), slotBtn(1, "Small image, left"), slotBtn(2, "Small image, right")],
+        h("p", { class: "note" }, one ? "Make your image exactly how you want it, it fills the whole bottom of the card. " : "",
+          "These show in Cardfolio. Apple Wallet has no place for images at the bottom of a card, so they are left out of the Wallet pass."));
+    }
+    if (zone === "banner") {
+      return tool("Banner",
+        h("div", { class: "btn-row" },
+          h("button", { class: "btn btn--secondary btn--small", type: "button", onclick: () => newImage("banner") }, draft.banner ? "Replace banner" : "Add banner"),
+          draft.banner ? h("button", { class: "btn btn--danger btn--small", type: "button", onclick: () => { draft.banner = null; paint(); paintTool(); } }, "Remove") : null),
+        h("p", { class: "note" }, "Pick any image, then drag across the part you want. In Apple Wallet the banner shows on iPhones before iOS 26; newer ones leave it out of store cards."));
     }
     if (zone === "fields") {
       focusPending();
@@ -898,11 +916,12 @@
     const inp = (k, label, attrs = {}) => h("label", { class: "field" },
       h("span", { class: "field-label field-label--row" }, h("span", {}, label), k === attrs.removeOn ? remove : null),
       h("input", { value: draft[k] || "", oninput: (e) => { draft[k] = e.target.value; onInput?.(); }, ...attrs, removeOn: null }));
-    if (key === "memberName") return h("div", { "data-opt": key }, inp("memberName", "Name on card", { placeholder: "Your name", removeOn: "memberName" }));
+    if (key === "memberName") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
+      inp("memberName", draft.layout === "starter" ? "First item" : "Name on card", { placeholder: "Your name" }), inp("nameLabel", "Label", { placeholder: "Name", removeOn: "nameLabel" }));
     if (key === "number") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
-      inp("number", "Number", { inputmode: "numeric", placeholder: "1234 5678" }), inp("numberLabel", "Label", { placeholder: "Member number", removeOn: "numberLabel" }));
-    if (key === "extra") return h("div", { class: "field-pair", "data-opt": key },
-      inp("extraLabel", "Third label", { placeholder: "Level" }), inp("extraValue", "Value", { placeholder: "Gold", removeOn: "extraValue" }));
+      inp("number", draft.layout === "starter" ? "Second item" : "Number", { inputmode: draft.layout === "starter" ? "text" : "numeric", placeholder: "1234 5678" }), inp("numberLabel", "Label", { placeholder: "Member number", removeOn: "numberLabel" }));
+    if (key === "extra") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
+      inp("extraValue", "Third item", { placeholder: "Gold" }), inp("extraLabel", "Label", { placeholder: "Level", removeOn: "extraLabel" }));
     if (key === "header") return h("div", { class: "field-pair", "data-opt": key },
       inp("headerLabel", "Top right label", { placeholder: "Level" }), inp("headerValue", "Value", { placeholder: "Gold", removeOn: "headerValue" }));
     if (key === "notes") return h("label", { class: "field", "data-opt": key },
@@ -1028,7 +1047,8 @@
       serial_number: c.id,
     };
     if (brandMode(c) !== "logo" || !c.logo) args.logo_text = c.name || "";
-    if (c.code && c.format !== "none") { args.barcode_message = c.code; args.barcode_format = WALLET_FORMAT[c.format] || "Code128"; }
+    if (c.layout === "starter" && c.banner) args.strip_png_b64 = await pngB64(await fitImage(c.banner, 1125, 369));
+    if (c.layout !== "starter" && c.code && c.format !== "none") { args.barcode_message = c.code; args.barcode_format = WALLET_FORMAT[c.format] || "Code128"; }
     if (c.expires) args.expiration_date = new Date(c.expires + "T23:59:59").toISOString();
     if (c.logo) {
       args.logo_png_b64 = await pngB64(await fitImage(c.logo, 480, 150));
@@ -1102,7 +1122,7 @@
   // rebuilt on the other phone, so the link stays short.
   async function cardLink(c) {
     const keep = ["name", "brandMode", "template", "accent", "bg", "fg", "logoTint", "logoFrom", "headerLabel", "headerValue",
-      "memberName", "nameLabel", "layout", "extraLabel", "extraValue", "numberLabel", "number", "code", "format", "showCode", "altText", "notes", "expires", "textAlign"];
+      "memberName", "nameLabel", "layout", "galleryMode", "extraLabel", "extraValue", "numberLabel", "number", "code", "format", "showCode", "altText", "notes", "expires", "textAlign"];
     const p = {}; keep.forEach((k) => { if (c[k] != null && c[k] !== "") p[k] = c[k]; });
     if (!c.logoFrom && c.logo) p.logo = await shrink(c.logo, 360, 120, "image/png");
     const packed = b64url(await gzip(new TextEncoder().encode(JSON.stringify(p))));

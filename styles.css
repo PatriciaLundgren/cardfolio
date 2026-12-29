@@ -295,7 +295,11 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 
 /* Starter layout: hairline under the header, and one large + two small images at the bottom right */
 .pass-divider { height: 1px; flex: none; background: color-mix(in srgb, var(--fg) 14%, transparent); }
-.pass-gallery { margin: auto var(--s-4) 0 auto; width: 38%; display: flex; flex-direction: column; gap: 6px; flex: none; position: relative; }
+.pass-strip--empty { border-bottom: 0; background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
+.pass-strip--empty .strip-empty { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.strip-empty svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.strip-empty svg circle { fill: currentColor; stroke: none; }
+.pass-gallery { margin: auto var(--s-4) var(--s-4) auto; width: 42%; display: flex; flex-direction: column; gap: 6px; flex: none; position: relative; }
 .pass-shots { display: flex; gap: 6px; }
 .pass-shot {
   display: grid; place-items: center; overflow: hidden; border-radius: 10px;
@@ -307,6 +311,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .pass-shot--big { aspect-ratio: 3 / 2; border-radius: 14px; }
 .pass-shot--small { flex: 1; aspect-ratio: 3 / 2; }
 .pass-shot--small svg { width: 14px; height: 14px; }
+.pass-gallery--one { width: auto; margin: var(--s-3) var(--s-4) var(--s-4); flex: 1; min-height: 72px; }
+.pass-gallery--one .pass-shot--big { aspect-ratio: auto; flex: 1; }
 .pass-gallery + .pass-code { margin-top: 0; }
 .pass:has(.pass-gallery) .pass-code { margin-top: 0; }
 

@@ -6,10 +6,11 @@
 
 window.TEMPLATES = [
 
-  // Starter: the blank layout (logo, three titles, three images). Dress it up however you like.
-  // layout: "starter" turns on the divider under the header and the image slots at the bottom right.
-  { group: "Starter", name: "Starter layout", layout: "starter", bg: "#FFFFFF", fg: "#1C1C1E", accent: "#B79DE8", logo: null,
-    nameLabel: "Name", memberName: "Your name", numberLabel: "Member number", number: "1234 5678", extraLabel: "Level", extraValue: "Gold" },
+  // Without barcode: a blank layout for cards you only show, never scan.
+  // Logo, a banner, three titled items and images at the bottom. Every label and value is editable.
+  // layout: "starter" turns on the divider, banner and bottom images, and leaves out the barcode.
+  { group: "Blank layouts", name: "Without barcode", layout: "starter", cardName: "Card name", bg: "#FFFFFF", fg: "#1C1C1E", accent: "#B79DE8", logo: null,
+    nameLabel: "Title", memberName: "Content", numberLabel: "Title", number: "Content", extraLabel: "Title", extraValue: "Content" },
 
   // Around Barkarby
   { group: "Around Barkarby", name: "Lidl Plus", bg: "#0050AA", fg: "#FFFFFF", accent: "#FFF000", logo: "logos/lidl-plus.png" },
