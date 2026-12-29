@@ -104,7 +104,7 @@
     banner: null, bg: "#1C1C1E", fg: "auto", suggested: [],
     headerLabel: "", headerValue: "", memberName: "", nameLabel: "",
     numberLabel: "Member number", number: "",
-    layout: null, extraLabel: "", extraValue: "", gallery: [], galleryMode: "three",
+    layout: null, extraLabel: "", extraValue: "", gallery: [], galleryMode: "three", walletStyle: "classic",
     code: "", format: "code128", showCode: true,
     notes: "", expires: "",
     created: Date.now(), updated: Date.now(), used: 0,
@@ -837,8 +837,13 @@
         h("div", { class: "tool-row", style: "display:block" },
           seg([["three", "Three images"], ["one", "One big image"]], one ? "one" : "three", (v) => { draft.galleryMode = v; paint(); paintTool(); }, "Bottom image layout")),
         one ? slotBtn(0, "Big image") : [slotBtn(0, "Large image"), slotBtn(1, "Small image, left"), slotBtn(2, "Small image, right")],
-        h("p", { class: "note" }, one ? "Make your image exactly how you want it, it fills the whole bottom of the card. " : "",
-          "These show in Cardfolio. Apple Wallet has no place for images at the bottom of a card, so they are left out of the Wallet pass."));
+        h("p", { class: "note" }, one ? "Make your image exactly how you want it, it fills the whole bottom of the card. " : ""),
+        h("div", { class: "tool-row", style: "display:block" },
+          h("div", { class: "swatch-label" }, "In Apple Wallet"),
+          seg([["classic", "Classic card"], ["poster", "Poster (iOS 27)"]], draft.walletStyle === "poster" ? "poster" : "classic", (v) => { draft.walletStyle = v; paintTool(); }, "Apple Wallet style")),
+        h("p", { class: "note" }, draft.walletStyle === "poster"
+          ? "Experimental. Your banner and bottom images become the pass's picture, with the three items on top. Older iPhones show the classic card instead, without the images."
+          : "Classic cards have no place for bottom images, so they stay in Cardfolio."));
     }
     if (zone === "banner") {
       return tool("Banner",
@@ -1030,6 +1035,35 @@
     const x = cv.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, cv.width, cv.height);
     return cv;
   }
+  // iOS 27 poster pass: Wallet shows one full picture behind the pass, 345 x 505 pt.
+  // We draw the card's banner and bottom images into it (at 2x, to keep the upload small).
+  async function posterBackground(c) {
+    const K = 2, W = 345 * K, H = 505 * K;
+    const cv = Img.canvasOf(W, H), x = cv.getContext("2d");
+    x.fillStyle = c.bg; x.fillRect(0, 0, W, H);
+    x.imageSmoothingQuality = "high";
+    const draw = async (url, dx, dy, dw, dh, r) => {
+      if (!url) return;
+      const img = await Img.loadURL(url);
+      const s = Math.max(dw / img.naturalWidth, dh / img.naturalHeight);
+      const sw = dw / s, sh = dh / s;
+      x.save(); x.beginPath(); x.roundRect(dx, dy, dw, dh, r); x.clip();
+      x.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, dx, dy, dw, dh);
+      x.restore();
+    };
+    const pt = (v) => v * K, g = c.gallery || [];
+    await draw(c.banner, 0, pt(60), W, pt(345 * 123 / 375), 0);
+    if (c.galleryMode === "one") {
+      await draw(g[0], pt(16), H - pt(16 + 160), W - pt(32), pt(160), pt(14));
+    } else {
+      const w = 145, big = w * 2 / 3, small = (w - 6) / 2, sh = small * 2 / 3, left = 345 - 16 - w, bottom = 505 - 16;
+      await draw(g[0], pt(left), pt(bottom - sh - 6 - big), pt(w), pt(big), pt(14));
+      await draw(g[1], pt(left), pt(bottom - sh), pt(small), pt(sh), pt(10));
+      await draw(g[2], pt(left + small + 6), pt(bottom - sh), pt(small), pt(sh), pt(10));
+    }
+    return pngB64(cv);
+  }
+
   async function passArgs(c) {
     const fg = ink(c);
     const args = {
@@ -1059,6 +1093,16 @@
       args.icon_png_b64 = await pngB64(ic);
     } else {
       args.icon_color = Color.luminance(c.bg) > 0.9 ? (c.accent || "#1C1C1E") : c.bg; args.icon_text = (c.name || "?").slice(0, 2);
+    }
+    if (c.layout === "starter" && c.walletStyle === "poster") {
+      // Poster shows up to 4 primary fields and no secondary ones, so all three items go in primary.
+      // The secondary fields stay for older iPhones, which show the classic store card.
+      const ml = memberLayout(c);
+      args.poster = true;
+      args.primary_fields = [...ml.primary, ...ml.secondary.map((f) => ({ ...f, key: "p-" + f.key }))].slice(0, 4);
+      args.background_png_b64 = await posterBackground(c);
+      args.suppress_header_darkening = true;
+      if (c.logo) args.primary_logo_png_b64 = await pngB64(await fitImage(c.logo, 378, 90));
     }
     return args;
   }
@@ -1122,7 +1166,7 @@
   // rebuilt on the other phone, so the link stays short.
   async function cardLink(c) {
     const keep = ["name", "brandMode", "template", "accent", "bg", "fg", "logoTint", "logoFrom", "headerLabel", "headerValue",
-      "memberName", "nameLabel", "layout", "galleryMode", "extraLabel", "extraValue", "numberLabel", "number", "code", "format", "showCode", "altText", "notes", "expires", "textAlign"];
+      "memberName", "nameLabel", "layout", "galleryMode", "walletStyle", "extraLabel", "extraValue", "numberLabel", "number", "code", "format", "showCode", "altText", "notes", "expires", "textAlign"];
     const p = {}; keep.forEach((k) => { if (c[k] != null && c[k] !== "") p[k] = c[k]; });
     if (!c.logoFrom && c.logo) p.logo = await shrink(c.logo, 360, 120, "image/png");
     const packed = b64url(await gzip(new TextEncoder().encode(JSON.stringify(p))));
