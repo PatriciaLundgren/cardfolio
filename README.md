@@ -28,7 +28,7 @@ Add a card > Choose a store > **Without barcode** gives you a blank card for thi
 
 What carries over to Apple Wallet: colors, logo or card name, the top right item, the three items with their labels, and the banner (Wallet shows it on store cards before iOS 26; iOS 26 and later leave it out). No barcode is added.
 
-What stays in Cardfolio: the bottom images. Apple Wallet has no place for images at the bottom of a card, in any of its card styles.
+What stays in Cardfolio: the bottom images. Apple Wallet store cards have no place for images at the bottom. (iOS 27 has a full-picture "poster" card that might work as an experiment; not built yet.)
 
 To make your own blank layout, copy the `Without barcode` entry at the top of `templates.js` and change the colors and sample text. `layout: "starter"` is what turns on the divider, banner and bottom images and leaves out the barcode.
 
