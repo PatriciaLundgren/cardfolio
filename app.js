@@ -177,7 +177,7 @@
   function renderPass(c, { edit = false, zone = null, pristine = false } = {}) {
     const fg = ink(c);
     const el = h("div", {
-      class: "pass" + (edit ? " pass--edit" : "") + (pristine ? " pass--pristine" : "") + (edit && zone === "bg" ? " is-bg-active" : "") + "",
+      class: "pass" + (c.layout === "starter" && c.walletStyle === "poster" ? " pass--poster" : "") + (edit ? " pass--edit" : "") + (pristine ? " pass--pristine" : "") + (edit && zone === "bg" ? " is-bg-active" : "") + "",
       style: `--bg:${c.bg};--fg:${fg};--label:${Color.mix(fg, c.bg, 0.35)}`,
     });
     const z = (name) => (edit ? { "data-zone": name, class: zone === name ? "is-active" : null } : {});
@@ -218,6 +218,17 @@
         return h("div", { class: "pass-shot " + cls + (src ? " has-img" : "") }, src ? h("img", { src, alt: "" }) : edit ? icon(ICONS.photo) : null);
       };
       const one = c.galleryMode === "one";
+      if (c.walletStyle === "poster") {
+        const { x: gx, y: gy, w: gw, h: gh } = POSTER.img;
+        const box = h("div", { ...z("gallery"), class: "poster-gallery" + (zone === "gallery" && edit ? " is-active" : ""), style: `left:calc(var(--pt) * ${gx});top:calc(var(--pt) * ${gy});width:calc(var(--pt) * ${gw});height:calc(var(--pt) * ${gh})` });
+        posterSlots(c).forEach(([sx, sy, sw, sh], i) => {
+          const s = slot(i, i ? "pass-shot--small" : "pass-shot--big");
+          s.style.cssText = `position:absolute;left:calc(var(--pt) * ${sx - gx});top:calc(var(--pt) * ${sy - gy});width:calc(var(--pt) * ${sw});height:calc(var(--pt) * ${sh});aspect-ratio:auto`;
+          box.append(s);
+        });
+        el.append(box);
+        return el;
+      }
       el.append(h("div", { ...z("gallery"), class: "pass-gallery" + (one ? " pass-gallery--one" : "") + (zone === "gallery" && edit ? " is-active" : "") },
         slot(0, "pass-shot--big"), one ? null : h("div", { class: "pass-shots" }, slot(1, "pass-shot--small"), slot(2, "pass-shot--small"))));
     }
@@ -840,7 +851,7 @@
         h("p", { class: "note" }, one ? "Your image is shown whole, as large as fits in the bottom of the card. " : ""),
         h("div", { class: "tool-row", style: "display:block" },
           h("div", { class: "swatch-label" }, "In Apple Wallet"),
-          seg([["classic", "Classic card"], ["poster", "Poster (iOS 27)"]], draft.walletStyle === "poster" ? "poster" : "classic", (v) => { draft.walletStyle = v; paintTool(); }, "Apple Wallet style")),
+          seg([["classic", "Classic card"], ["poster", "Poster (iOS 27)"]], draft.walletStyle === "poster" ? "poster" : "classic", (v) => { draft.walletStyle = v; paint(); paintTool(); }, "Apple Wallet style")),
         h("p", { class: "note" }, draft.walletStyle === "poster"
           ? "Experimental. Your bottom images become the pass's picture, with the three items on top. Older iPhones show the classic card instead, without the images."
           : "Classic cards have no place for bottom images, so they stay in Cardfolio."));
@@ -1028,33 +1039,72 @@
     const x = cv.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, cv.width, cv.height);
     return cv;
   }
-  // iOS 27 poster pass: Wallet shows one full picture behind the pass, 345 x 505 pt.
-  // We draw the card's bottom images into it (at 2x, to keep the upload small).
-  async function posterBackground(c) {
-    const K = 2, W = 345 * K, H = 505 * K;
+  // iOS 27 poster pass. Wallet's pass face is about 358 x 502 pt; it puts the logo top left,
+  // and the fields on a frosted panel along the bottom (two per row). It crops about 6% off
+  // each side of the picture. So the images go in a safe box between the logo and the panel.
+  // The app preview (.pass--poster) uses these same numbers, so both look alike.
+  const POSTER = { W: 358, H: 502, head: 56, panel: 150, img: { x: 30, y: 68, w: 298, h: 276 } };
+  // Where the bottom images sit inside the safe box, in pt
+  function posterSlots(c) {
+    const { x, y, w, h: hh } = POSTER.img;
+    if (c.galleryMode === "one") return [[x, y, w, hh, 14]];
+    const cw = 160, big = cw * 2 / 3, small = (cw - 6) / 2, sh = small * 2 / 3, left = x + w - cw, top = y + hh - (big + 6 + sh);
+    return [[left, top, cw, big, 14], [left, top + big + 6, small, sh, 10], [left + small + 6, top + big + 6, small, sh, 10]];
+  }
+  async function posterBackground(c, K = 3) {
+    // The signing service wants 345 x 505 pt; we draw in Wallet's 358 x 502 face and stretch to fit
+    const W = Math.round(345 * K), H = Math.round(505 * K), sx = W / POSTER.W, sy = H / POSTER.H;
     const cv = Img.canvasOf(W, H), x = cv.getContext("2d");
     x.fillStyle = c.bg; x.fillRect(0, 0, W, H);
     x.imageSmoothingQuality = "high";
-    const draw = async (url, dx, dy, dw, dh, r) => {
-      if (!url) return;
-      const img = await Img.loadURL(url);
-      // Fit the whole image inside the box (by width or height, whichever fits), centered
+    // The hairline under the logo, as in the app
+    x.fillStyle = Color.mix(ink(c), c.bg, 0.86); x.fillRect(0, POSTER.head * sy, W, Math.max(1, K * 0.5));
+    const g = c.gallery || [];
+    const slots = posterSlots(c);
+    for (let i = 0; i < slots.length; i++) {
+      if (!g[i]) continue;
+      const [dx, dy, dw, dh, r] = slots[i].map((v, j) => v * (j % 2 ? sy : sx));
+      const img = await Img.loadURL(g[i]);
+      // Fit the whole image inside its box (by width or height, whichever fits), centered
       const s = Math.min(dw / img.naturalWidth, dh / img.naturalHeight);
       const iw = img.naturalWidth * s, ih = img.naturalHeight * s, ix = dx + (dw - iw) / 2, iy = dy + (dh - ih) / 2;
-      x.save(); x.beginPath(); x.roundRect(ix, iy, iw, ih, r); x.clip();
+      x.save(); x.beginPath(); x.roundRect(ix, iy, iw, ih, Math.min(r, iw / 4, ih / 4)); x.clip();
       x.drawImage(img, ix, iy, iw, ih);
       x.restore();
-    };
-    const pt = (v) => v * K, g = c.gallery || [];
-    if (c.galleryMode === "one") {
-      await draw(g[0], pt(16), H - pt(16 + 160), W - pt(32), pt(160), pt(14));
-    } else {
-      const w = 145, big = w * 2 / 3, small = (w - 6) / 2, sh = small * 2 / 3, left = 345 - 16 - w, bottom = 505 - 16;
-      await draw(g[0], pt(left), pt(bottom - sh - 6 - big), pt(w), pt(big), pt(14));
-      await draw(g[1], pt(left), pt(bottom - sh), pt(small), pt(sh), pt(10));
-      await draw(g[2], pt(left + small + 6), pt(bottom - sh), pt(small), pt(sh), pt(10));
     }
     return pngB64(cv);
+  }
+  // A sharp logo image (logo, name, or both) drawn by us, so Wallet doesn't make its own
+  // low-resolution one. w x h px; for the poster that's 126 x 30 pt at 3x.
+  async function brandMark(c, w, hh) {
+    const mode = brandMode(c), fg = ink(c);
+    const useLogo = mode !== "name" && c.logo, useText = mode !== "logo" || !c.logo;
+    const cv = Img.canvasOf(w, hh), x = cv.getContext("2d");
+    x.imageSmoothingQuality = "high";
+    let cur = 0;
+    if (useLogo) {
+      const img = await Img.loadURL(c.logo);
+      const s = Math.min(hh / img.naturalHeight, (useText ? w * 0.45 : w) / img.naturalWidth);
+      const lw = img.naturalWidth * s, lh = img.naturalHeight * s;
+      x.drawImage(img, 0, (hh - lh) / 2, lw, lh);
+      cur = lw + (useText ? hh * 0.25 : 0);
+    }
+    if (useText) {
+      let size = hh * 0.62;
+      const font = (px) => `600 ${px}px -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif`;
+      x.font = font(size);
+      const text = c.name || "Card";
+      const room = w - cur;
+      const tw = x.measureText(text).width;
+      if (tw > room) { size *= room / tw; x.font = font(size); }
+      x.fillStyle = fg; x.textBaseline = "middle";
+      x.fillText(text, cur, hh / 2);
+      cur += Math.min(tw * (size / (hh * 0.62)), room);
+    }
+    // Trim the empty space on the right so Wallet places it snugly
+    const out = Img.canvasOf(Math.max(hh, Math.ceil(cur)), hh);
+    out.getContext("2d").drawImage(cv, 0, 0);
+    return pngB64(out);
   }
 
   async function passArgs(c) {
@@ -1092,9 +1142,15 @@
       const ml = memberLayout(c);
       args.poster = true;
       args.primary_fields = [...ml.primary, ...ml.secondary.map((f) => ({ ...f, key: "p-" + f.key }))].slice(0, 4);
-      args.background_png_b64 = await posterBackground(c);
+      let bg = await posterBackground(c, 3);
+      if (bg.length > 1_800_000) bg = await posterBackground(c, 2); // keep the upload under the relay's limit
+      args.background_png_b64 = bg;
       args.suppress_header_darkening = true;
-      if (c.logo) args.primary_logo_png_b64 = await pngB64(await fitImage(c.logo, 378, 90));
+      // Wallet shows logo text on a poster as "…", so we send our own sharp logo image instead
+      delete args.logo_text;
+      args.generate_logo = false;
+      args.primary_logo_png_b64 = await brandMark(c, 378, 90);
+      args.logo_png_b64 = await brandMark(c, 480, 150); // for older iPhones' classic card
     }
     return args;
   }

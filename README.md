@@ -30,7 +30,7 @@ What carries over to Apple Wallet: colors, logo or card name, the top right item
 
 What stays in Cardfolio: the bottom images, on the classic card. Apple Wallet store cards have no place for images at the bottom.
 
-**Poster (iOS 27, experimental):** tap the bottom images and set In Apple Wallet to Poster. Cardfolio then draws the bottom images into one picture (345 x 505 pt) that Wallet shows behind the pass, with the three items on top. Wallet decides where the text goes, so it may sit over part of an image; try it and adjust. iPhones before iOS 27 get the classic card instead, without the images.
+**Poster (iOS 27, experimental):** tap the bottom images and set In Apple Wallet to Poster. The card preview then switches to Wallet's poster layout, so what you see is close to what you get: logo or name top left, the images in the middle, and the three items on a panel along the bottom. Cardfolio draws the images and the divider into the picture Wallet shows behind the pass, keeping them clear of the bottom panel and the edges Wallet crops. It also draws its own sharp logo (logo, name or both), since Wallet shows name text on a poster as "…". Positions are based on published guides for the iOS 27 poster layout (Wallet's pass face is about 358 x 502 pt), not on Apple's own measurements, so they may need nudging after a test. iPhones before iOS 27 get the classic card instead, without the images.
 
 To make your own blank layout, copy the `Without barcode` entry at the top of `templates.js` and change the colors and sample text. `layout: "starter"` is what turns on the divider and bottom images and leaves out the barcode.
 
