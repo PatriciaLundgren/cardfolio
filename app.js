@@ -455,7 +455,7 @@
   async function matchTemplate(card) {
     if (!card.bg) return null;
     const [r, g, b] = Color.hexToRgb(card.bg);
-    const near = TEMPLATES.filter((t) => t.bg && t.bg !== "#1C1C1E" && t.bg !== "#111111" && t.bg !== "#1A1A1A")
+    const near = TEMPLATES.filter((t) => t.bg && t.layout !== "futuregames" && t.bg !== "#1C1C1E" && t.bg !== "#111111" && t.bg !== "#1A1A1A")
       .map((t) => { const [tr, tg, tb] = Color.hexToRgb(t.bg); return { t, d: Math.hypot(r - tr, g - tg, b - tb) }; })
       .filter((x) => x.d < 70).sort((a, b) => a.d - b.d);
     if (!near.length) return null;
@@ -726,7 +726,7 @@
   ];
   const isOpen = (o) => !!o.has() || edState.open.has(o.key);
   function optionalFields(render, { detailsOnly = true, onChange } = {}) {
-    const list = OPTIONAL.filter((o) => detailsOnly || !o.detailsOnly);
+    const list = OPTIONAL.filter((o) => (detailsOnly || !o.detailsOnly) && !(draft.layout === "futuregames" && o.key === "number"));
     const shown = list.filter(isOpen), hidden = list.filter((o) => !isOpen(o));
     const removeBtn = (o) => h("button", { class: "field-remove", type: "button", "aria-label": "Remove", onclick: (e) => {
       e.preventDefault(); o.clear(); edState.open.delete(o.key); onChange?.(); renderEditor(); } }, "Remove");
@@ -853,9 +853,9 @@
         } }, (draft.gallery || [])[i] ? "Replace" : "Add"),
         (draft.gallery || [])[i] ? h("button", { class: "btn btn--danger btn--small", type: "button", onclick: () => { draft.gallery[i] = null; paint(); paintTool(); } }, "Remove") : null);
       const one = draft.galleryMode === "one";
-      return tool("Bottom images",
+      return tool(draft.layout === "futuregames" ? "Right-side images" : "Bottom images",
         h("div", { class: "tool-row", style: "display:block" },
-          seg([["three", "Three images"], ["one", "One big image"]], one ? "one" : "three", (v) => { draft.galleryMode = v; paint(); paintTool(); }, "Bottom image layout")),
+          seg([["three", "Three images"], ["one", "One big image"]], one ? "one" : "three", (v) => { draft.galleryMode = v; paint(); paintTool(); }, "Image layout")),
         one ? slotBtn(0, "Big image") : [slotBtn(0, "Large image"), slotBtn(1, "Small image, left"), slotBtn(2, "Small image, right")],
         h("p", { class: "note" }, (one ? "Your image is shown whole, as large as fits. " : "") + "Tap an empty spot on the card to add an image. iPhones before iOS 27 show a plain card without the images."));
     }
@@ -863,7 +863,9 @@
       focusPending();
       return tool("Member info",
         ...optionalFields((key, remove) => optionalField(key, remove, paint), { detailsOnly: false }),
-        h("p", { class: "note" }, isPoster(draft)
+        h("p", { class: "note" }, draft.layout === "futuregames"
+          ? "The top-right date is display text. Set the Wallet expiry date under Details. Digits in the bottom line appear as dots."
+          : isPoster(draft)
           ? "Poster cards have the fields Apple's poster layout shows: one item top right, two items side by side at the bottom, and one line under them. Notes and expiry date are under Details."
           : "Laid out exactly like your Apple Wallet card: the first item large in the middle, the next one below it. Notes and expiry date are under Details.")
       );
@@ -937,6 +939,14 @@
       inp("memberName", draft.layout === "starter" ? "First item" : "Name on card", { placeholder: "Your name" }), inp("nameLabel", "Label", { placeholder: "Name", removeOn: "nameLabel" }));
     if (key === "number") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
       inp("number", draft.layout === "starter" ? "Second item" : "Number", { inputmode: draft.layout === "starter" ? "text" : "numeric", placeholder: "1234 5678" }), inp("numberLabel", "Label", { placeholder: "Member number", removeOn: "numberLabel" }));
+    if (key === "extra" && draft.layout === "futuregames") return h("div", { "data-opt": key },
+      inp("extraValue", "Masked card number", { placeholder: "•••• •••• •••• ••••", removeOn: "extraValue",
+        oninput: ({ target }) => {
+          const pos = target.selectionStart;
+          draft.extraValue = target.value = target.value.replace(/\d/g, "•");
+          target.setSelectionRange(pos, pos);
+          onInput?.();
+        } }));
     if (key === "extra" && isPoster(draft)) return h("div", { "data-opt": key }, inp("extraValue", "Bottom line", { placeholder: "Family pass", removeOn: "extraValue" }));
     if (key === "extra") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
       inp("extraValue", "Third item", { placeholder: "Gold" }), inp("extraLabel", "Label", { placeholder: "Level", removeOn: "extraLabel" }));
@@ -1063,9 +1073,15 @@
     arc: { r: 366, color: "#FFFFFF" },
     // Three images: one 75 x 65 pt, two 37.5 x 28.5 pt side by side under it, at 26, 211 pt (same design)
     trio: { x: 26, y: 211, big: [75, 65], gap: 6.5, small: [37.5, 28.5] } };
-  const isPoster = (c) => c.layout === "starter"; // this layout is always an iOS 27 poster card
+  const isPoster = (c) => c.layout === "starter" || c.layout === "futuregames";
+  const posterLabel = (c, fg) => c.layout === "futuregames" && c.bg === "#171719" && fg === "#FFFFFF"
+    ? "#D1D1D6" : Color.mix(fg, c.bg, 0.35);
   // Where the bottom images sit inside the picture, in pt (above the panel, clear of the edges)
   function posterSlots(c) {
+    if (c.layout === "futuregames") {
+      return c.galleryMode === "one" ? [[222, 171, 118, 152, 13]]
+        : [[222, 171, 118, 88, 13], [222, 266, 56, 57, 10], [284, 266, 56, 57, 10]];
+    }
     const { x, y, w, h: hh } = POSTER.img;
     if (c.galleryMode === "one") return [[x, y, w, hh, 14]];
     if (c.art === "arc") {
@@ -1075,12 +1091,42 @@
     const cw = 107, big = cw * 2 / 3, small = (cw - 6) / 2, sh = small * 2 / 3, left = x + w - cw, top = y + hh - (big + 6 + sh);
     return [[left, top, cw, big, 14], [left, top + big + 6, small, sh, 10], [left + small + 6, top + big + 6, small, sh, 10]];
   }
+  // Share the artwork and empty image slots between the preview and Wallet.
+  function drawFuturegames(ctx, c, scale) {
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.fillStyle = ink(c);
+    ctx.globalAlpha = 0.08;
+    ctx.fill(new Path2D("M-61 99H-6L67 189L140 99H195L95 220L196 341H139L67 251L-6 341H-62L39 220Z"));
+    ctx.globalAlpha = 1;
+    posterSlots(c).forEach(([x, y, w, h, r], i) => {
+      if (c.gallery?.[i]) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      ctx.fillStyle = "#29292C";
+      ctx.fill();
+      ctx.strokeStyle = "#86868B";
+      ctx.setLineDash([3, 3]);
+      ctx.stroke();
+      ctx.translate(x + w / 2, y + h / 2);
+      if (i) ctx.scale(0.68, 0.68);
+      ctx.fillStyle = "#909094";
+      ctx.fill(new Path2D("M-19 12L-6 -6L3 5L8 -1L19 12Z"));
+      ctx.beginPath();
+      ctx.arc(12, -9, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+    ctx.restore();
+  }
   // The picture Wallet shows behind the pass: drawn at the pass face's own shape (358 x 495 pt),
   // so Wallet has nothing to crop. Card color, the divider, and the images.
   async function posterBackground(c, K = 3) {
     const W = Math.round(POSTER.W * K), H = Math.round(POSTER.H * K);
     const cv = Img.canvasOf(W, H), x = cv.getContext("2d");
     x.fillStyle = c.bg; x.fillRect(0, 0, W, H);
+    if (c.layout === "futuregames") drawFuturegames(x, c, K);
     x.imageSmoothingQuality = "high";
     if (c.art === "arc") { x.fillStyle = POSTER.arc.color; x.beginPath(); x.arc(0, 0, POSTER.arc.r * K, 0, Math.PI * 2); x.fill(); }
     const g = c.gallery || [];
@@ -1143,14 +1189,15 @@
         c.memberName ? { key: "name", label: c.nameLabel || "", value: c.memberName } : null,
         c.number ? { key: "number", label: c.numberLabel || "", value: c.number } : null,
       ].filter(Boolean),
-      footer: c.extraValue ? { key: "footer", value: c.extraValue } : null,
+      footer: c.extraValue ? { key: "footer", value: c.layout === "futuregames" ? c.extraValue.replace(/\d/g, "•") : c.extraValue } : null,
     };
   }
   function renderPoster(c, { edit, zone, pristine }) {
     const fg = ink(c), f = posterFields(c);
+    const student = c.layout === "futuregames";
     const el = h("div", {
-      class: "pass pass--poster" + (edit ? " pass--edit" : "") + (pristine ? " pass--pristine" : "") + (edit && zone === "bg" ? " is-bg-active" : ""),
-      style: `--bg:${c.bg};--fg:${fg};--label:${Color.mix(fg, c.bg, 0.35)}`,
+      class: "pass pass--poster" + (student ? " pass--futuregames" : "") + (edit ? " pass--edit" : "") + (pristine ? " pass--pristine" : "") + (edit && zone === "bg" ? " is-bg-active" : ""),
+      style: `--bg:${c.bg};--fg:${fg};--label:${posterLabel(c, fg)}`,
     });
     const z = (name, cls) => ({ ...(edit ? { "data-zone": name } : {}), class: cls + (edit && zone === name ? " is-active" : "") });
     const at = (x, y, w, hh) => `left:calc(var(--pt) * ${x});top:calc(var(--pt) * ${y});` + (w ? `width:calc(var(--pt) * ${w});` : "") + (hh ? `height:calc(var(--pt) * ${hh});` : "");
@@ -1161,10 +1208,17 @@
       ? h("span", { class: "poster-logo-add", "data-upload": "logo", role: "button", "aria-label": "Add logo image" }, icon(ICONS.photo)) : null;
     el.append(h("div", { ...z("logo", "poster-logo"), style: at(13, 14, 126, 30) }, logoAdd, mark));
     // Header field, top right
-    if (f.header || (edit && zone === "fields")) el.append(h("div", { class: "poster-header" },
+    if (f.header || (edit && zone === "fields")) el.append(h("div", student ? z("fields", "poster-header") : { class: "poster-header" },
       h("div", { class: "poster-header-label" }, (f.header?.label || "").toUpperCase()), h("div", { class: "poster-header-value" }, f.header?.value || "")));
     // (a child element, so --pt measures against the card's width)
     if (c.art === "arc") el.prepend(h("div", { class: "poster-art", "aria-hidden": "true", style: `background-image:radial-gradient(circle at 0 0, ${POSTER.arc.color} calc(var(--pt) * ${POSTER.arc.r}), transparent calc(var(--pt) * ${POSTER.arc.r} + 1px))` }));
+    if (student) {
+      const art = Img.canvasOf(POSTER.W * 3, POSTER.H * 3);
+      art.className = "poster-art";
+      art.setAttribute("aria-hidden", "true");
+      drawFuturegames(art.getContext("2d"), c, 3);
+      el.prepend(art);
+    }
     // Images, exactly where they are in the picture
     const g = c.gallery || [];
     if (edit || g.some(Boolean)) {
@@ -1174,7 +1228,7 @@
       const gw = Math.max(...sl.map((r) => r[0] + r[2])) - gx, gh = Math.max(...sl.map((r) => r[1] + r[3])) - gy;
       const box = h("div", { ...z("gallery", "poster-gallery"), style: at(gx, gy, gw, gh) });
       posterSlots(c).forEach(([sx, sy, sw, sh], i) => box.append(h("div", { class: "pass-shot" + (g[i] ? " has-img" : ""), style: at(sx - gx, sy - gy, sw, sh), ...(edit && !g[i] ? { "data-upload": String(i), role: "button", "aria-label": "Add image" } : {}) },
-        g[i] ? h("img", { src: g[i], alt: "" }) : edit ? icon(ICONS.photo) : null)));
+        g[i] ? h("img", { src: g[i], alt: "" }) : edit && !student ? icon(ICONS.photo) : null)));
       el.append(box);
     }
     // Bottom panel: up to two items in a row, then one line
@@ -1193,7 +1247,7 @@
       style: "storeCard",
       organization_name: c.name || "Card",
       description: (c.name || "Member") + " card",
-      background_color: c.bg, foreground_color: fg, label_color: Color.mix(fg, c.bg, 0.35),
+      background_color: c.bg, foreground_color: fg, label_color: posterLabel(c, fg),
       primary_fields: memberLayout(c).primary,
       secondary_fields: memberLayout(c).secondary,
       header_fields: c.headerValue ? [{ key: "header", label: (c.headerLabel || "").toUpperCase(), value: c.headerValue }] : [],
@@ -1204,7 +1258,7 @@
       serial_number: c.id,
     };
     if (brandMode(c) !== "logo" || !c.logo) args.logo_text = c.name || "";
-    if (c.layout !== "starter" && c.code && c.format !== "none") { args.barcode_message = c.code; args.barcode_format = WALLET_FORMAT[c.format] || "Code128"; }
+    if (!isPoster(c) && c.code && c.format !== "none") { args.barcode_message = c.code; args.barcode_format = WALLET_FORMAT[c.format] || "Code128"; }
     if (c.expires) args.expiration_date = new Date(c.expires + "T23:59:59").toISOString();
     if (c.logo) {
       args.logo_png_b64 = await pngB64(await fitImage(c.logo, 480, 150));

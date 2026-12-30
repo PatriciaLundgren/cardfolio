@@ -13,6 +13,11 @@ window.TEMPLATES = [
     brandMode: "logo+name", headerLabel: "Valid thru", headerValue: "20XX-XX-XX",
     nameLabel: "", memberName: "1234 5678 90000 134", numberLabel: "", number: "", extraValue: "Firstname Lastname" },
 
+  { group: "Student cards", name: "Futuregames Stockholm", layout: "futuregames",
+    bg: "#171719", fg: "#FFFFFF", accent: "#FF0055", logo: "logos/futuregames.svg",
+    headerLabel: "GILTIGT TILL", headerValue: "ÅÅÅÅ-MM-DD",
+    nameLabel: "STUDENT", memberName: "Förnamn Efternamn", extraValue: "•••• •••• •••• ••••" },
+
   // Around Barkarby
   { group: "Around Barkarby", name: "Lidl Plus", bg: "#0050AA", fg: "#FFFFFF", accent: "#FFF000", logo: "logos/lidl-plus.png" },
   { group: "Around Barkarby", name: "ICA", bg: "#E3000B", fg: "#FFFFFF", accent: "#FFFFFF", logo: "logos/ica.png", logoTint: "white" },

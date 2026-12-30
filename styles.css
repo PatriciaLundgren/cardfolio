@@ -520,3 +520,15 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
+
+/* Futuregames keeps the artwork and student details on a single matte surface. */
+.pass--futuregames .poster-art { width: 100%; height: 100%; }
+.pass.pass--futuregames .poster-panel, .pass--futuregames .pass-shot { background: transparent; }
+.pass--futuregames .poster-header-value, .pass--futuregames .poster-item-label,
+.pass--futuregames .poster-item-value, .pass--futuregames .poster-footer { font-family: inherit; }
+.pass--futuregames .poster-header-label { font-size: calc(var(--pt) * 13); font-weight: 500; }
+.pass--futuregames .poster-header-value, .pass--futuregames .poster-item-label { font-weight: 600; }
+.pass--futuregames .poster-item-value { font-size: calc(var(--pt) * 20); font-weight: 600; }
+.pass--futuregames .poster-footer { top: calc(var(--pt) * 78); letter-spacing: calc(var(--pt) * 2.2); font-size: calc(var(--pt) * 16); }
+.pass--futuregames.pass--edit [data-zone]:not(.is-active)::after { display: none; }
+.pass.pass--futuregames .poster-header { position: absolute; }
