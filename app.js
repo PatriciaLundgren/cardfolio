@@ -721,7 +721,7 @@
     { key: "memberName", get add() { return isPoster(draft) ? "Add first item" : "Add your name"; }, has: () => draft.memberName, clear: () => { draft.memberName = ""; } },
     { key: "number", get add() { return isPoster(draft) ? "Add second item" : "Add member number"; }, has: () => draft.number, clear: () => { draft.number = ""; draft.numberLabel = "Member number"; } },
     { key: "extra", get add() { return draft.layout === "futuregames" ? "Add card number" : isPoster(draft) ? "Add bottom line" : "Add a third item"; }, has: () => draft.extraValue || draft.extraLabel, clear: () => { draft.extraLabel = ""; draft.extraValue = ""; } },
-    { key: "header", add: "Add top right info", has: () => draft.headerValue || draft.headerLabel, clear: () => { draft.headerLabel = ""; draft.headerValue = ""; } },
+    { key: "header", get add() { return draft.layout === "futuregames" ? "Add discount date" : "Add top right info"; }, has: () => draft.headerValue || draft.headerLabel, clear: () => { draft.headerLabel = ""; draft.headerValue = ""; } },
     { key: "notes", add: "Add notes", has: () => draft.notes, clear: () => { draft.notes = ""; }, detailsOnly: true },
     { key: "expires", add: "Add expiry date", has: () => draft.expires, clear: () => { draft.expires = ""; }, detailsOnly: true },
   ];
@@ -732,7 +732,9 @@
     const removeBtn = (o) => h("button", { class: "field-remove", type: "button", "aria-label": "Remove", onclick: (e) => {
       e.preventDefault(); o.clear(); edState.open.delete(o.key); onChange?.(); renderEditor(); } }, "Remove");
     return [
-      shown.length ? h("div", { class: "group" }, shown.map((o) => render(o.key, removeBtn(o)))) : null,
+      shown.length || draft.layout === "futuregames" ? h("div", { class: "group" },
+        draft.layout === "futuregames" ? render("student") : null,
+        shown.map((o) => render(o.key, removeBtn(o)))) : null,
       hidden.length ? h("div", { class: "add-chips" }, hidden.map((o) => h("button", { class: "add-chip", type: "button", onclick: () => {
         edState.open.add(o.key); edState.focus = o.key; renderEditor(); } }, "+ " + o.add.replace(/^Add (\w)/, (m, c) => c.toUpperCase())))) : null,
     ];
@@ -866,7 +868,7 @@
       return tool("Member info",
         ...optionalFields((key, remove) => optionalField(key, remove, paint), { detailsOnly: false }),
         h("p", { class: "note" }, draft.layout === "futuregames"
-          ? "The top-right date is display text. Set the Wallet expiry date under Details. The full card number will appear on the pass."
+          ? "The discount date appears above the badge. Set the Wallet expiry separately under Details. The full card number appears on the pass."
           : isPoster(draft)
           ? "Poster cards have the fields Apple's poster layout shows: one item top right, two items side by side at the bottom, and one line under them. Notes and expiry date are under Details."
           : "Laid out exactly like your Apple Wallet card: the first item large in the middle, the next one below it. Notes and expiry date are under Details.")
@@ -937,6 +939,11 @@
     const inp = (k, label, attrs = {}) => h("label", { class: "field" },
       h("span", { class: "field-label field-label--row" }, h("span", {}, label), k === attrs.removeOn ? remove : null),
       h("input", { value: draft[k] || "", oninput: (e) => { draft[k] = e.target.value; onInput?.(); }, ...attrs, removeOn: null }));
+    if (key === "student") return h("div", { "data-opt": key },
+      h("div", { class: "field-pair field-pair--wide-first" },
+        inp("studentId", "Student ID", { placeholder: "0001 2345", maxlength: 20 }),
+        inp("term", "Academic term", { placeholder: "HT 2026", maxlength: 22 })),
+      inp("campus", "Campus", { value: studentCampus(draft), placeholder: "Campus name" }));
     if (key === "memberName") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
       inp("memberName", draft.layout === "starter" ? "First item" : "Name on card", { placeholder: "Your name" }), inp("nameLabel", "Label", { placeholder: "Name", removeOn: "nameLabel" }));
     if (key === "number") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
@@ -946,6 +953,8 @@
     if (key === "extra" && isPoster(draft)) return h("div", { "data-opt": key }, inp("extraValue", "Bottom line", { placeholder: "Family pass", removeOn: "extraValue" }));
     if (key === "extra") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
       inp("extraValue", "Third item", { placeholder: "Gold" }), inp("extraLabel", "Label", { placeholder: "Level", removeOn: "extraLabel" }));
+    if (key === "header" && draft.layout === "futuregames") return h("div", { "data-opt": key },
+      inp("headerValue", "Discounts valid thru", { placeholder: "ÅÅÅÅ-MM-DD", removeOn: "headerValue" }));
     if (key === "header") return h("div", { class: "field-pair", "data-opt": key },
       inp("headerLabel", "Top right label", { placeholder: "Level" }), inp("headerValue", "Value", { placeholder: "Gold", removeOn: "headerValue" }));
     if (key === "notes") return h("label", { class: "field", "data-opt": key },
@@ -1092,7 +1101,18 @@
     const cw = 107, big = cw * 2 / 3, small = (cw - 6) / 2, sh = small * 2 / 3, left = x + w - cw, top = y + hh - (big + 6 + sh);
     return [[left, top, cw, big, 14], [left, top + big + 6, small, sh, 10], [left + small + 6, top + big + 6, small, sh, 10]];
   }
-  // Share the artwork and empty image slots between the preview and Wallet.
+  // Keep the date anchored to the badge even when empty rows collapse.
+  function studentBadgeTop(c, edit) {
+    if (c.galleryMode === "one") return 171;
+    const [main, left, right] = c.gallery || [];
+    if (edit || (main && (left || right))) return 224;
+    return main ? 264 : left || right ? 305 : 224;
+  }
+  const discountLabel = (c) => !c.headerLabel || c.headerLabel === "GILTIGT TILL"
+    ? "DISCOUNTS VALID THRU" : c.headerLabel.toUpperCase();
+
+  // Wallet has one native header. Draw the term and discount date in the artwork
+  // and include their text in the pass details as well.
   function drawFuturegames(ctx, c, scale, edit = false) {
     ctx.save();
     ctx.scale(scale, scale);
@@ -1100,18 +1120,33 @@
     ctx.globalAlpha = 0.08;
     ctx.fill(new Path2D("M-61 99H-6L67 189L140 99H195L95 220L196 341H139L67 251L-6 341H-62L39 220Z"));
     ctx.globalAlpha = 1;
+    const top = studentBadgeTop(c, edit);
+    const fg = ink(c);
+    const label = posterLabel(c, fg);
+    ctx.textAlign = "right";
+    const line = (value, x, y, size, color, width, weight) => {
+      ctx.font = `${weight} ${size}px -apple-system, "SF Pro Text", system-ui, sans-serif`;
+      ctx.fillStyle = color;
+      ctx.fillText(value, x, y, width);
+    };
+    if (c.term) line(c.term, 340, c.studentId || edit ? 62 : 31, 12, label, 166, 600);
+    if (c.headerValue) {
+      const [x, , width] = posterSlots(c, edit)[0];
+      const center = x + width / 2;
+      ctx.textAlign = "center";
+      line(discountLabel(c), center, top - 29, 8.25, label, 94, 500);
+      line(c.headerValue, center, top - 8, 20.5, fg, 108, 400);
+    }
     const badge = c.galleryMode !== "one";
     const [main, left, right] = c.gallery || [];
     if (badge && (edit || main || left || right)) {
       // Keep the bottom edge fixed and collapse unused rows on the finished pass.
-      const both = edit || (main && (left || right));
-      const y = both ? 224 : main ? 264 : 305;
       ctx.fillStyle = "#FFFFFF";
       ctx.beginPath();
-      ctx.roundRect(244, y, 96, 349 - y, 9);
+      ctx.roundRect(244, top, 96, 349 - top, 9);
       ctx.fill();
       ctx.fillStyle = "#E5E5EA";
-      if (both) ctx.fillRect(252, 307, 80, 0.6);
+      if (top === 224) ctx.fillRect(252, 307, 80, 0.6);
       if (edit || (left && right)) ctx.fillRect(292, 315, 0.6, 24);
     }
     if (edit) posterSlots(c, edit).forEach(([x, y, w, h, r], i) => {
@@ -1197,13 +1232,19 @@
     brandMark(c, 378, 90).then((u) => { markCache.set(key, u); img.src = u; });
   }
   // The fields exactly as the poster shows them
+  // Cards saved before the campus field was introduced also use Stockholm.
+  const studentCampus = (c) => c.campus ?? "Stockholm";
   function posterFields(c) {
     const footer = c.layout === "futuregames" ? studentNumber(c.extraValue) : c.extraValue;
     return {
-      header: c.headerValue ? { key: "header", label: c.headerLabel || "", value: c.headerValue } : null,
+      header: c.layout === "futuregames"
+        ? (c.studentId ? { key: "student-id", label: "STUDENT ID", value: c.studentId } : null)
+        : (c.headerValue ? { key: "header", label: c.headerLabel || "", value: c.headerValue } : null),
       primary: [
         c.memberName ? { key: "name", label: c.nameLabel || "", value: c.memberName } : null,
-        c.number ? { key: "number", label: c.numberLabel || "", value: c.number } : null,
+        c.layout === "futuregames"
+          ? (studentCampus(c) ? { key: "campus", label: "CAMPUS", value: studentCampus(c) } : null)
+          : (c.number ? { key: "number", label: c.numberLabel || "", value: c.number } : null),
       ].filter(Boolean),
       footer: footer ? { key: "footer", value: footer } : null,
     };
@@ -1224,8 +1265,9 @@
       ? h("span", { class: "poster-logo-add", "data-upload": "logo", role: "button", "aria-label": "Add logo image" }, icon(ICONS.photo)) : null;
     el.append(h("div", { ...z("logo", "poster-logo"), style: at(13, 14, 126, 30) }, logoAdd, mark));
     // Header field, top right
-    if (f.header || (edit && zone === "fields")) el.append(h("div", student ? z("fields", "poster-header") : { class: "poster-header" },
-      h("div", { class: "poster-header-label" }, (f.header?.label || "").toUpperCase()), h("div", { class: "poster-header-value" }, f.header?.value || "")));
+    if (f.header || (edit && (student || zone === "fields"))) el.append(h("div", student ? z("fields", "poster-header") : { class: "poster-header" },
+      h("div", { class: "poster-header-label" }, (f.header?.label || (student ? "STUDENT ID" : "")).toUpperCase()),
+      h("div", { class: "poster-header-value" }, f.header?.value || (student ? "—" : ""))));
     // (a child element, so --pt measures against the card's width)
     if (c.art === "arc") el.prepend(h("div", { class: "poster-art", "aria-hidden": "true", style: `background-image:radial-gradient(circle at 0 0, ${POSTER.arc.color} calc(var(--pt) * ${POSTER.arc.r}), transparent calc(var(--pt) * ${POSTER.arc.r} + 1px))` }));
     if (student) {
@@ -1234,6 +1276,12 @@
       art.setAttribute("aria-hidden", "true");
       drawFuturegames(art.getContext("2d"), c, 3, edit);
       el.prepend(art);
+      if (c.headerValue) el.append(h("div", { ...z("fields", "poster-discount"),
+        style: at(202, studentBadgeTop(c, edit) - 46, 142, 46),
+        role: "group", "aria-label": discountLabel(c) + " " + c.headerValue }));
+      if (c.term) el.append(h("div", { ...z("fields", "poster-term"),
+        style: at(174, c.studentId || edit ? 46 : 14, 170, 22),
+        role: "group", "aria-label": "Academic term " + c.term }));
     }
     // Images, exactly where they are in the picture
     const g = c.gallery || [];
@@ -1251,7 +1299,7 @@
     const item = (p, right) => h("div", { class: "poster-item" + (right ? " poster-item--right" : "") },
       h("div", { class: "poster-item-label" }, p.label), h("div", { class: "poster-item-value" }, p.value));
     el.append(h("div", { ...z("fields", "poster-panel") },
-      h("div", { class: "poster-row" }, f.primary.map((p, i) => item(p, i === 1))),
+      h("div", { class: "poster-row" }, f.primary.map((p, i) => item(p, i === 1 || p.key === "campus"))),
       f.footer ? h("div", { class: "poster-footer" }, f.footer.value) : null,
       edit && !f.primary.length && !f.footer ? h("div", { class: "member-empty" }, "Tap to add your text") : null));
     return el;
@@ -1292,8 +1340,12 @@
       const f = posterFields(c);
       args.poster = true;
       args.header_fields = f.header ? [f.header] : [];
+      if (c.layout === "futuregames") {
+        if (c.term) args.back_fields.push({ key: "term", label: "Academic term", value: c.term });
+        if (c.headerValue) args.back_fields.push({ key: "discounts", label: discountLabel(c), value: c.headerValue });
+      }
       args.primary_fields = f.primary;
-      args.secondary_fields = [...(f.primary[1] ? [{ ...f.primary[1], key: "s-number" }] : []), ...(f.footer ? [{ key: "s-footer", label: "", value: f.footer.value }] : [])];
+      args.secondary_fields = [...(f.primary[1] ? [{ ...f.primary[1], key: "s-" + f.primary[1].key }] : []), ...(f.footer ? [{ key: "s-footer", label: "", value: f.footer.value }] : [])];
       args.footer_fields = f.footer ? [f.footer] : [];
       let bg = await posterBackground(c, 3);
       if (bg.length > 1_800_000) bg = await posterBackground(c, 2); // keep the upload under the relay's limit
@@ -1366,9 +1418,10 @@
   // A link that opens Cardfolio with this card ready to save. Template logos are
   // rebuilt on the other phone, so the link stays short.
   async function cardLink(c) {
-    const keep = ["name", "brandMode", "template", "accent", "bg", "fg", "logoTint", "logoFrom", "headerLabel", "headerValue",
+    const keep = ["name", "brandMode", "template", "accent", "bg", "fg", "logoTint", "logoFrom", "headerLabel", "headerValue", "studentId", "term",
       "memberName", "nameLabel", "layout", "galleryMode", "art", "extraLabel", "extraValue", "numberLabel", "number", "code", "format", "showCode", "altText", "notes", "expires", "textAlign"];
     const p = {}; keep.forEach((k) => { if (c[k] != null && c[k] !== "") p[k] = c[k]; });
+    if (c.layout === "futuregames") p.campus = studentCampus(c);
     if (!c.logoFrom && c.logo) p.logo = await shrink(c.logo, 360, 120, "image/png");
     const packed = b64url(await gzip(new TextEncoder().encode(JSON.stringify(p))));
     return location.origin + location.pathname + "#add=" + packed;

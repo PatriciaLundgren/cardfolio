@@ -529,7 +529,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .pass--futuregames .poster-header-label { font-size: calc(var(--pt) * 13); font-weight: 500; }
 .pass--futuregames .poster-header-value, .pass--futuregames .poster-item-label { font-weight: 600; }
 .pass--futuregames .poster-item-value { font-size: calc(var(--pt) * 20); font-weight: 600; }
+.pass--futuregames .poster-item--right { margin-left: auto; flex: 0 0 auto; max-width: 40%; }
+.pass--futuregames .poster-item--right .poster-item-value { font-size: calc(var(--pt) * 18); line-height: calc(var(--pt) * 20); }
 .pass--futuregames .poster-footer { top: calc(var(--pt) * 78); font-variant-numeric: tabular-nums; letter-spacing: 0.035em; font-size: calc(var(--pt) * 16); }
 .pass--futuregames.pass--edit [data-zone]:not(.is-active)::after { display: none; }
-.pass.pass--futuregames .poster-header { position: absolute; }
+.pass.pass--futuregames :is(.poster-header, .poster-discount, .poster-term) { position: absolute; }
+.pass--futuregames.pass--edit :is(.poster-header, .poster-discount, .poster-term, .poster-panel).is-active::after { display: none; }
 .pass--futuregames.pass--edit .poster-gallery.is-active::after { inset: calc(var(--pt) * -11); border-color: var(--accent); }
