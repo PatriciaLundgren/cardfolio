@@ -16,7 +16,7 @@ window.TEMPLATES = [
   { group: "Student cards", name: "Futuregames Stockholm", layout: "futuregames",
     bg: "#171719", fg: "#FFFFFF", accent: "#FF0055", logo: "logos/futuregames.svg",
     headerLabel: "GILTIGT TILL", headerValue: "ÅÅÅÅ-MM-DD",
-    nameLabel: "STUDENT", memberName: "Förnamn Efternamn", extraValue: "•••• •••• •••• ••••" },
+    nameLabel: "STUDENT", memberName: "Förnamn Efternamn" },
 
   // Around Barkarby
   { group: "Around Barkarby", name: "Lidl Plus", bg: "#0050AA", fg: "#FFFFFF", accent: "#FFF000", logo: "logos/lidl-plus.png" },

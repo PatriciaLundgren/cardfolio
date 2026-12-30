@@ -646,7 +646,8 @@
 
   function openEditor(card, { isNew = false, tab = "preview", zone = null, match = null, applied = null, fromStores = false } = {}) {
     draft = JSON.parse(JSON.stringify(card));
-    edState = { isNew, tab, zone, touched: false, open: new Set(), focus: null, match, applied, fromStores };
+    if (draft.layout === "futuregames") draft.extraValue = studentNumber(draft.extraValue);
+    edState = { isNew, tab, zone, touched: false, open: new Set(draft.layout === "futuregames" ? ["extra"] : []), focus: null, match, applied, fromStores };
     if (!isNew) shot = null;
     renderEditor();
   }
@@ -719,7 +720,7 @@
   const OPTIONAL = [
     { key: "memberName", get add() { return isPoster(draft) ? "Add first item" : "Add your name"; }, has: () => draft.memberName, clear: () => { draft.memberName = ""; } },
     { key: "number", get add() { return isPoster(draft) ? "Add second item" : "Add member number"; }, has: () => draft.number, clear: () => { draft.number = ""; draft.numberLabel = "Member number"; } },
-    { key: "extra", get add() { return isPoster(draft) ? "Add bottom line" : "Add a third item"; }, has: () => draft.extraValue || draft.extraLabel, clear: () => { draft.extraLabel = ""; draft.extraValue = ""; } },
+    { key: "extra", get add() { return draft.layout === "futuregames" ? "Add card number" : isPoster(draft) ? "Add bottom line" : "Add a third item"; }, has: () => draft.extraValue || draft.extraLabel, clear: () => { draft.extraLabel = ""; draft.extraValue = ""; } },
     { key: "header", add: "Add top right info", has: () => draft.headerValue || draft.headerLabel, clear: () => { draft.headerLabel = ""; draft.headerValue = ""; } },
     { key: "notes", add: "Add notes", has: () => draft.notes, clear: () => { draft.notes = ""; }, detailsOnly: true },
     { key: "expires", add: "Add expiry date", has: () => draft.expires, clear: () => { draft.expires = ""; }, detailsOnly: true },
@@ -853,10 +854,11 @@
         } }, (draft.gallery || [])[i] ? "Replace" : "Add"),
         (draft.gallery || [])[i] ? h("button", { class: "btn btn--danger btn--small", type: "button", onclick: () => { draft.gallery[i] = null; paint(); paintTool(); } }, "Remove") : null);
       const one = draft.galleryMode === "one";
-      return tool(draft.layout === "futuregames" ? "Right-side images" : "Bottom images",
+      const badge = draft.layout === "futuregames" && !one;
+      return tool(badge ? "Student badge" : draft.layout === "futuregames" ? "Right-side images" : "Bottom images",
         h("div", { class: "tool-row", style: "display:block" },
           seg([["three", "Three images"], ["one", "One big image"]], one ? "one" : "three", (v) => { draft.galleryMode = v; paint(); paintTool(); }, "Image layout")),
-        one ? slotBtn(0, "Big image") : [slotBtn(0, "Large image"), slotBtn(1, "Small image, left"), slotBtn(2, "Small image, right")],
+        badge ? [slotBtn(0, "Main logo"), slotBtn(1, "Left logo"), slotBtn(2, "Right logo")] : one ? slotBtn(0, "Big image") : [slotBtn(0, "Large image"), slotBtn(1, "Small image, left"), slotBtn(2, "Small image, right")],
         h("p", { class: "note" }, (one ? "Your image is shown whole, as large as fits. " : "") + "Tap an empty spot on the card to add an image. iPhones before iOS 27 show a plain card without the images."));
     }
     if (zone === "fields") {
@@ -864,7 +866,7 @@
       return tool("Member info",
         ...optionalFields((key, remove) => optionalField(key, remove, paint), { detailsOnly: false }),
         h("p", { class: "note" }, draft.layout === "futuregames"
-          ? "The top-right date is display text. Set the Wallet expiry date under Details. Digits in the bottom line appear as dots."
+          ? "The top-right date is display text. Set the Wallet expiry date under Details. The full card number will appear on the pass."
           : isPoster(draft)
           ? "Poster cards have the fields Apple's poster layout shows: one item top right, two items side by side at the bottom, and one line under them. Notes and expiry date are under Details."
           : "Laid out exactly like your Apple Wallet card: the first item large in the middle, the next one below it. Notes and expiry date are under Details.")
@@ -940,13 +942,7 @@
     if (key === "number") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
       inp("number", draft.layout === "starter" ? "Second item" : "Number", { inputmode: draft.layout === "starter" ? "text" : "numeric", placeholder: "1234 5678" }), inp("numberLabel", "Label", { placeholder: "Member number", removeOn: "numberLabel" }));
     if (key === "extra" && draft.layout === "futuregames") return h("div", { "data-opt": key },
-      inp("extraValue", "Masked card number", { placeholder: "•••• •••• •••• ••••", removeOn: "extraValue",
-        oninput: ({ target }) => {
-          const pos = target.selectionStart;
-          draft.extraValue = target.value = target.value.replace(/\d/g, "•");
-          target.setSelectionRange(pos, pos);
-          onInput?.();
-        } }));
+      inp("extraValue", "Card number", { placeholder: "1234 5678 9000 1234", removeOn: "extraValue" }));
     if (key === "extra" && isPoster(draft)) return h("div", { "data-opt": key }, inp("extraValue", "Bottom line", { placeholder: "Family pass", removeOn: "extraValue" }));
     if (key === "extra") return h("div", { class: "field-pair field-pair--wide-first", "data-opt": key },
       inp("extraValue", "Third item", { placeholder: "Gold" }), inp("extraLabel", "Label", { placeholder: "Level", removeOn: "extraLabel" }));
@@ -1077,10 +1073,15 @@
   const posterLabel = (c, fg) => c.layout === "futuregames" && c.bg === "#171719" && fg === "#FFFFFF"
     ? "#D1D1D6" : Color.mix(fg, c.bg, 0.35);
   // Where the bottom images sit inside the picture, in pt (above the panel, clear of the edges)
-  function posterSlots(c) {
+  // Earlier versions stored only dots. Ask for the number again in the editor.
+  const studentNumber = (value) => /^[•\s]+$/.test(value) ? "" : value;
+  function posterSlots(c, edit = false) {
     if (c.layout === "futuregames") {
-      return c.galleryMode === "one" ? [[222, 171, 118, 152, 13]]
-        : [[222, 171, 118, 88, 13], [222, 266, 56, 57, 10], [284, 266, 56, 57, 10]];
+      if (c.galleryMode === "one") return [[222, 171, 118, 152, 13]];
+      const [, left, right] = c.gallery || [];
+      const top = edit || left || right ? 232 : 272;
+      const single = !edit && (!left || !right);
+      return [[252, top, 80, 69, 0], [single ? 274 : 252, 313, 36, 28, 0], [single ? 274 : 296, 313, 36, 28, 0]];
     }
     const { x, y, w, h: hh } = POSTER.img;
     if (c.galleryMode === "one") return [[x, y, w, hh, 14]];
@@ -1092,25 +1093,39 @@
     return [[left, top, cw, big, 14], [left, top + big + 6, small, sh, 10], [left + small + 6, top + big + 6, small, sh, 10]];
   }
   // Share the artwork and empty image slots between the preview and Wallet.
-  function drawFuturegames(ctx, c, scale) {
+  function drawFuturegames(ctx, c, scale, edit = false) {
     ctx.save();
     ctx.scale(scale, scale);
     ctx.fillStyle = ink(c);
     ctx.globalAlpha = 0.08;
     ctx.fill(new Path2D("M-61 99H-6L67 189L140 99H195L95 220L196 341H139L67 251L-6 341H-62L39 220Z"));
     ctx.globalAlpha = 1;
-    posterSlots(c).forEach(([x, y, w, h, r], i) => {
+    const badge = c.galleryMode !== "one";
+    const [main, left, right] = c.gallery || [];
+    if (badge && (edit || main || left || right)) {
+      // Keep the bottom edge fixed and collapse unused rows on the finished pass.
+      const both = edit || (main && (left || right));
+      const y = both ? 224 : main ? 264 : 305;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.roundRect(244, y, 96, 349 - y, 9);
+      ctx.fill();
+      ctx.fillStyle = "#E5E5EA";
+      if (both) ctx.fillRect(252, 307, 80, 0.6);
+      if (edit || (left && right)) ctx.fillRect(292, 315, 0.6, 24);
+    }
+    if (edit) posterSlots(c, edit).forEach(([x, y, w, h, r], i) => {
       if (c.gallery?.[i]) return;
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r);
-      ctx.fillStyle = "#29292C";
+      ctx.roundRect(x, y, w, h, r || 4);
+      ctx.fillStyle = badge ? "#F2F2F7" : "#29292C";
       ctx.fill();
       ctx.strokeStyle = "#86868B";
       ctx.setLineDash([3, 3]);
       ctx.stroke();
       ctx.translate(x + w / 2, y + h / 2);
-      if (i) ctx.scale(0.68, 0.68);
+      if (i) ctx.scale(0.48, 0.48);
       ctx.fillStyle = "#909094";
       ctx.fill(new Path2D("M-19 12L-6 -6L3 5L8 -1L19 12Z"));
       ctx.beginPath();
@@ -1183,13 +1198,14 @@
   }
   // The fields exactly as the poster shows them
   function posterFields(c) {
+    const footer = c.layout === "futuregames" ? studentNumber(c.extraValue) : c.extraValue;
     return {
       header: c.headerValue ? { key: "header", label: c.headerLabel || "", value: c.headerValue } : null,
       primary: [
         c.memberName ? { key: "name", label: c.nameLabel || "", value: c.memberName } : null,
         c.number ? { key: "number", label: c.numberLabel || "", value: c.number } : null,
       ].filter(Boolean),
-      footer: c.extraValue ? { key: "footer", value: c.layout === "futuregames" ? c.extraValue.replace(/\d/g, "•") : c.extraValue } : null,
+      footer: footer ? { key: "footer", value: footer } : null,
     };
   }
   function renderPoster(c, { edit, zone, pristine }) {
@@ -1216,18 +1232,18 @@
       const art = Img.canvasOf(POSTER.W * 3, POSTER.H * 3);
       art.className = "poster-art";
       art.setAttribute("aria-hidden", "true");
-      drawFuturegames(art.getContext("2d"), c, 3);
+      drawFuturegames(art.getContext("2d"), c, 3, edit);
       el.prepend(art);
     }
     // Images, exactly where they are in the picture
     const g = c.gallery || [];
     if (edit || g.some(Boolean)) {
       // The tappable area is just around the image spots
-      const sl = posterSlots(c);
+      const sl = posterSlots(c, edit);
       const gx = Math.min(...sl.map((r) => r[0])), gy = Math.min(...sl.map((r) => r[1]));
       const gw = Math.max(...sl.map((r) => r[0] + r[2])) - gx, gh = Math.max(...sl.map((r) => r[1] + r[3])) - gy;
       const box = h("div", { ...z("gallery", "poster-gallery"), style: at(gx, gy, gw, gh) });
-      posterSlots(c).forEach(([sx, sy, sw, sh], i) => box.append(h("div", { class: "pass-shot" + (g[i] ? " has-img" : ""), style: at(sx - gx, sy - gy, sw, sh), ...(edit && !g[i] ? { "data-upload": String(i), role: "button", "aria-label": "Add image" } : {}) },
+      sl.forEach(([sx, sy, sw, sh], i) => box.append(h("div", { class: "pass-shot" + (g[i] ? " has-img" : ""), style: at(sx - gx, sy - gy, sw, sh), ...(edit && !g[i] ? { "data-upload": String(i), role: "button", "aria-label": "Add image" } : {}) },
         g[i] ? h("img", { src: g[i], alt: "" }) : edit && !student ? icon(ICONS.photo) : null)));
       el.append(box);
     }
