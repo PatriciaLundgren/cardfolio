@@ -132,7 +132,7 @@
   };
   // logo | logo+name | name. Older cards used showName.
   const brandMode = (c) => c.brandMode || (c.showName ? "logo+name" : "logo");
-  const ink = (c) => (c.fg === "auto" || !c.fg ? Color.autoInk(c.bg) : c.fg);
+  const ink = (c) => (c.fg === "auto" || !c.fg ? Color.autoInk(c.layout === "starter" && c.art === "arc" ? POSTER.arc.color : c.bg) : c.fg);
 
   // ---------- File pickers ----------
   function pick(input, accept) {
@@ -374,7 +374,7 @@
     return {
       name: t.name, template: t.name, numberLabel: t.numberLabel || "Member number",
       ...(t.layout ? { layout: t.layout, name: t.cardName || t.name, format: "none",
-        headerLabel: t.headerLabel || "", headerValue: t.headerValue || "",
+        headerLabel: t.headerLabel || "", headerValue: t.headerValue || "", art: t.art || "none",
         nameLabel: t.nameLabel || "", memberName: t.memberName || "", numberLabel: t.numberLabel ?? "", number: t.number || "", extraLabel: t.extraLabel || "", extraValue: t.extraValue || "" } : {}),
       bg: t.bg || "#1C1C1E", fg: t.fg || "auto", accent: t.accent || null,
       logo, logoSrc: src, logoRemoveBg: false, logoTint: tint, brandMode: logo ? "logo" : (t.brandMode || "name"), logoFrom: logo ? t.name : null,
@@ -918,6 +918,9 @@
               onclick: () => { setBg(c); paint(); paintTool(); } })),
             h("label", { class: "swatch swatch--custom", "aria-label": "Custom color" },
               h("input", { type: "color", value: draft.bg, oninput: (e) => { draft.bg = e.target.value; paint(); }, onchange: (e) => { setBg(e.target.value); paint(); } })))),
+        draft.layout === "starter" ? h("div", { style: "margin-bottom:16px" },
+          h("div", { class: "swatch-label" }, "Background art"),
+          seg([["arc", "White arc"], ["none", "Plain"]], draft.art === "arc" ? "arc" : "none", (v) => { draft.art = v; paint(); paintTool(); }, "Background art")) : null,
         h("div", { class: "swatch-label" }, "Text color"),
         seg([["auto", "Automatic"], ["#FFFFFF", "White"], ["#111111", "Black"]], draft.fg, (v) => { draft.fg = v; paint(); paintTool(); }, "Text color")
       );
@@ -1054,12 +1057,21 @@
   //   primary label mono 13 pt, primary value mono 16 pt, footer mono 13 pt. Text inset 17.5 pt.
   // Apple allows more fields (four primary, two footer), but doesn't show where they go,
   // so Cardfolio only offers the ones in the diagram. The preview (.pass--poster) uses these numbers.
-  const POSTER = { W: 358, H: 495, divider: 56, panel: 376.5, img: { x: 22, y: 66, w: 314, h: 298 } };
+  const POSTER = { W: 358, H: 495, panel: 376.5, img: { x: 22, y: 66, w: 314, h: 298 },
+    // Background art "arc": a white circle centred on the top left corner, radius 366 pt,
+    // over the card color. From Patricia's Figma design (Brain dump, "Blue background").
+    arc: { r: 366, color: "#FFFFFF" },
+    // Three images: one 75 x 65 pt, two 37.5 x 28.5 pt side by side under it, at 26, 211 pt (same design)
+    trio: { x: 26, y: 211, big: [75, 65], gap: 6.5, small: [37.5, 28.5] } };
   const isPoster = (c) => c.layout === "starter"; // this layout is always an iOS 27 poster card
   // Where the bottom images sit inside the picture, in pt (above the panel, clear of the edges)
   function posterSlots(c) {
     const { x, y, w, h: hh } = POSTER.img;
     if (c.galleryMode === "one") return [[x, y, w, hh, 14]];
+    if (c.art === "arc") {
+      const t = POSTER.trio, sy = t.y + t.big[1] + t.gap;
+      return [[t.x, t.y, t.big[0], t.big[1], 8], [t.x, sy, t.small[0], t.small[1], 6], [t.x + t.small[0], sy, t.small[0], t.small[1], 6]];
+    }
     const cw = 107, big = cw * 2 / 3, small = (cw - 6) / 2, sh = small * 2 / 3, left = x + w - cw, top = y + hh - (big + 6 + sh);
     return [[left, top, cw, big, 14], [left, top + big + 6, small, sh, 10], [left + small + 6, top + big + 6, small, sh, 10]];
   }
@@ -1070,7 +1082,7 @@
     const cv = Img.canvasOf(W, H), x = cv.getContext("2d");
     x.fillStyle = c.bg; x.fillRect(0, 0, W, H);
     x.imageSmoothingQuality = "high";
-    x.fillStyle = Color.mix(ink(c), c.bg, 0.86); x.fillRect(0, POSTER.divider * K, W, Math.max(1, K * 0.5));
+    if (c.art === "arc") { x.fillStyle = POSTER.arc.color; x.beginPath(); x.arc(0, 0, POSTER.arc.r * K, 0, Math.PI * 2); x.fill(); }
     const g = c.gallery || [];
     const slots = posterSlots(c);
     for (let i = 0; i < slots.length; i++) {
@@ -1151,11 +1163,15 @@
     // Header field, top right
     if (f.header || (edit && zone === "fields")) el.append(h("div", { class: "poster-header" },
       h("div", { class: "poster-header-label" }, (f.header?.label || "").toUpperCase()), h("div", { class: "poster-header-value" }, f.header?.value || "")));
-    el.append(h("div", { class: "pass-divider poster-divider", "aria-hidden": "true" }));
+    // (a child element, so --pt measures against the card's width)
+    if (c.art === "arc") el.prepend(h("div", { class: "poster-art", "aria-hidden": "true", style: `background-image:radial-gradient(circle at 0 0, ${POSTER.arc.color} calc(var(--pt) * ${POSTER.arc.r}), transparent calc(var(--pt) * ${POSTER.arc.r} + 1px))` }));
     // Images, exactly where they are in the picture
     const g = c.gallery || [];
     if (edit || g.some(Boolean)) {
-      const { x: gx, y: gy, w: gw, h: gh } = POSTER.img;
+      // The tappable area is just around the image spots
+      const sl = posterSlots(c);
+      const gx = Math.min(...sl.map((r) => r[0])), gy = Math.min(...sl.map((r) => r[1]));
+      const gw = Math.max(...sl.map((r) => r[0] + r[2])) - gx, gh = Math.max(...sl.map((r) => r[1] + r[3])) - gy;
       const box = h("div", { ...z("gallery", "poster-gallery"), style: at(gx, gy, gw, gh) });
       posterSlots(c).forEach(([sx, sy, sw, sh], i) => box.append(h("div", { class: "pass-shot" + (g[i] ? " has-img" : ""), style: at(sx - gx, sy - gy, sw, sh), ...(edit && !g[i] ? { "data-upload": String(i), role: "button", "aria-label": "Add image" } : {}) },
         g[i] ? h("img", { src: g[i], alt: "" }) : edit ? icon(ICONS.photo) : null)));
@@ -1281,7 +1297,7 @@
   // rebuilt on the other phone, so the link stays short.
   async function cardLink(c) {
     const keep = ["name", "brandMode", "template", "accent", "bg", "fg", "logoTint", "logoFrom", "headerLabel", "headerValue",
-      "memberName", "nameLabel", "layout", "galleryMode", "walletStyle", "extraLabel", "extraValue", "numberLabel", "number", "code", "format", "showCode", "altText", "notes", "expires", "textAlign"];
+      "memberName", "nameLabel", "layout", "galleryMode", "art", "extraLabel", "extraValue", "numberLabel", "number", "code", "format", "showCode", "altText", "notes", "expires", "textAlign"];
     const p = {}; keep.forEach((k) => { if (c[k] != null && c[k] !== "") p[k] = c[k]; });
     if (!c.logoFrom && c.logo) p.logo = await shrink(c.logo, 360, 120, "image/png");
     const packed = b64url(await gzip(new TextEncoder().encode(JSON.stringify(p))));

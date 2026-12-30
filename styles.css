@@ -320,6 +320,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .pass--poster { container-type: inline-size; aspect-ratio: 358 / 495; display: block; --pt: calc(100cqw / 358); --mono: ui-monospace, "SF Mono", Menlo, monospace; }
 .pass--poster > * { position: absolute; }
 .pass.pass--poster .poster-logo { position: absolute; display: flex; align-items: center; }
+.pass.pass--poster .poster-art { position: absolute; inset: 0; pointer-events: none; }
 .poster-mark { max-width: 100%; max-height: 100%; display: block; min-width: 0; }
 .poster-logo-add {
   flex: none; display: grid; place-items: center; width: calc(var(--pt) * 30); height: calc(var(--pt) * 30); margin-right: calc(var(--pt) * 7.5);
